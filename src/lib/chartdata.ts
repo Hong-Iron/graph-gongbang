@@ -128,3 +128,11 @@ export function fmtX(v: number | string, xType: ChartData["xType"]) {
   if (typeof v === "string") return v;
   return xType === "time" ? fmtDate(v) : fmt(v);
 }
+
+/** Axis labels with one number of decimals for the whole axis (1.0, 1.2 … 3.0, not 1, 1.2 … 3). */
+export function tickFormat(ticks: number[], log = false): (n: number) => string {
+  if (log || ticks.length < 2 || ticks.some((t) => Math.abs(t) >= 1e5)) return (n) => fmt(n);
+  const step = Math.abs(ticks[1] - ticks[0]);
+  const d = step > 0 ? Math.min(6, Math.max(0, -Math.floor(Math.log10(step) + 1e-9))) : 0;
+  return (n) => n.toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+}

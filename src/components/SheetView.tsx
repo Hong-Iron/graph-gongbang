@@ -58,6 +58,9 @@ export function SheetView() {
     const edited = key && key in doc.edits;
     const raw = edited ? doc.edits[key] : ds.grid[r]?.[c] ?? null;
     if (raw == null) return { text: "", edited, bad: false };
+    // outside the table a merged title fills every cell it spans: show it once, like Excel
+    if (!col && c > 0 && ds.grid[r]?.[c - 1] === raw) return { text: "", edited, bad: false };
+    if (col && !inRegion(r, c) && c > 0 && ds.grid[r]?.[c - 1] === raw) return { text: "", edited, bad: false };
     if (col?.type === "date" && typeof raw === "number" && inRegion(r, c)) return { text: fmtDate(raw), edited, bad: false };
     const bad = !!col && col.type === "number" && inRegion(r, c) && !parseNumber(raw as never);
     return { text: typeof raw === "number" ? fmt(raw, 6) : String(raw), edited, bad };
@@ -127,6 +130,7 @@ export function SheetView() {
                   const rl = role(col);
                   const reg = inRegion(r, c);
                   const { text, edited, bad } = display(r, c);
+                  const spill = !reg && !!text && c + 1 < ncols && display(r, c + 1).text === "";
                   const sel = inRange(r, c);
                   const outline = (r === ds.region.top || r === ds.region.bottom || c === ds.region.left || c === ds.region.right) && r >= ds.region.top && r <= ds.region.bottom && c >= ds.region.left && c <= ds.region.right;
                   if (editing && editing.r === r && editing.c === c && col) {
@@ -139,7 +143,7 @@ export function SheetView() {
                   return (
                     <div
                       key={c}
-                      className={`relative shrink-0 truncate border-b border-r border-rule px-1.5 text-sm leading-6 ${isHeader && reg === false && c >= ds.region.left && c <= ds.region.right ? "font-[650]" : ""} ${reg && rl === "x" ? "mark-x" : reg && rl === "y" ? "mark-y" : ""} ${excluded && reg ? "text-pencil line-through" : ""} ${sel ? "!bg-action-wash" : ""} ${typeof (ds.grid[r]?.[c]) === "number" ? "num text-right" : ""}`}
+                      className={`relative shrink-0 ${spill ? "z-[1] overflow-visible whitespace-nowrap" : "truncate"} border-b border-r border-rule px-1.5 text-sm leading-6 ${isHeader && reg === false && c >= ds.region.left && c <= ds.region.right ? "font-[650]" : ""} ${reg && rl === "x" ? "bg-hx" : reg && rl === "y" ? "bg-hy" : ""} ${excluded && reg ? "text-pencil line-through" : ""} ${sel ? "!bg-action-wash" : ""} ${typeof (ds.grid[r]?.[c]) === "number" ? "num text-right" : ""}`}
                       style={{ width: CW, boxShadow: outline ? "inset 0 0 0 0 transparent" : undefined, textDecorationLine: bad ? "underline" : undefined, textDecorationColor: bad ? "#C8322A" : undefined }}
                       onMouseDown={(e) => { if (e.button === 0) setRange({ r0: r, c0: c, r1: r, c1: c, done: false }); }}
                       onMouseEnter={() => range && !range.done && setRange({ ...range, r1: r, c1: c })}

@@ -1,4 +1,4 @@
-import { ChartLineUp, FileArrowUp, Table } from "@phosphor-icons/react";
+import { ChartLineUp, FileArrowUp, SlidersHorizontal, Table } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { ChartStage } from "../components/ChartStage";
 import { FlowPanel } from "../components/FlowPanel";
@@ -19,6 +19,7 @@ export default function Home() {
   const view = useStore((s) => s.view);
   const toast = useStore((s) => s.toast);
   const [dragging, setDragging] = useState(false);
+  const [phonePanel, setPhonePanel] = useState(false);
   useAiStatus();
 
   useEffect(() => { void restore(); }, []);
@@ -63,17 +64,30 @@ export default function Home() {
         <Welcome />
       ) : (
         <div className="flex min-h-0 flex-1">
-          <aside className="hidden w-56 shrink-0 border-r border-rule bg-paper lg:block"><FlowPanel /></aside>
-          <aside className="w-12 shrink-0 border-r border-rule bg-paper lg:hidden"><FlowPanel collapsed /></aside>
+          <aside className="hidden w-56 shrink-0 border-r border-rule bg-paper xl:block"><FlowPanel /></aside>
+          <aside className="hidden w-12 shrink-0 border-r border-rule bg-paper md:block xl:hidden"><FlowPanel collapsed /></aside>
           <main className="flex min-w-0 flex-1 flex-col bg-paper">
             <div className="flex h-9 shrink-0 items-end gap-0 border-b border-rule px-3" role="tablist" aria-label="보기">
               <Tab on={view === "sheet"} onClick={() => setState({ view: "sheet" })} icon={<Table size={15} />} label="시트" k="1" />
               <Tab on={view === "chart"} onClick={() => setState({ view: "chart" })} icon={<ChartLineUp size={15} />} label="그래프" k="2" />
+              <button className="btn btn-quiet mb-0.5 ml-auto md:hidden" onClick={() => setPhonePanel(true)} aria-expanded={phonePanel}><SlidersHorizontal size={15} aria-hidden />설정</button>
             </div>
             <div className="min-h-0 flex-1">{view === "sheet" ? <SheetView /> : <ChartStage />}</div>
             <PromptBar />
           </main>
-          <aside className="w-72 shrink-0 border-l border-rule bg-paper"><SettingsPanel /></aside>
+          <aside className="hidden w-72 shrink-0 border-l border-rule bg-paper md:block"><SettingsPanel /></aside>
+          {phonePanel && (
+            // phones: the same settings as a sheet over the chart
+            <div className="fixed inset-0 z-40 flex flex-col bg-ink/30 md:hidden" onClick={(e) => { if (e.target === e.currentTarget) setPhonePanel(false); }}>
+              <div className="mt-auto flex max-h-[80vh] flex-col rounded-t-pop bg-paper shadow-pop" role="dialog" aria-label="그래프 설정">
+                <div className="flex h-10 shrink-0 items-center border-b border-rule px-3">
+                  <span className="font-[650]">그래프 설정</span>
+                  <button className="btn btn-quiet ml-auto" onClick={() => setPhonePanel(false)}>닫기</button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto"><SettingsPanel /></div>
+              </div>
+            </div>
+          )}
         </div>
       )}
       <Panels />
@@ -105,7 +119,7 @@ function Welcome() {
   const ai = useStore((s) => s.ai.state);
   return (
     <div className="flex min-h-0 flex-1 overflow-auto">
-      <div className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-10 px-8 py-14 md:grid-cols-[1.3fr_1fr]">
+      <div className="m-auto grid w-full max-w-[1040px] grid-cols-1 gap-10 px-6 py-10 sm:px-8 md:grid-cols-[1.3fr_1fr] md:pb-24">
         <section>
           <div className="mb-6 flex items-center gap-3">
             <LogoMark size={40} />
@@ -120,9 +134,10 @@ function Welcome() {
             onClick={() => document.getElementById("file-input")?.click()}
           >
             <span className="flex items-center gap-2 text-base font-[650]"><FileArrowUp size={22} />파일 고르기 또는 여기에 놓기</span>
-            <span className="text-pencil">.xlsx · .xls · .csv · 여러 파일을 한꺼번에 놓으면 같은 양식으로 그려요 · Ctrl+V로 엑셀 표 붙여 넣기</span>
+            <span className="text-pencil">엑셀(.xlsx, .xls)과 CSV를 읽어요. 여러 파일을 한꺼번에 놓으면 같은 양식으로 그려요.</span>
+            <span className="text-xs text-pencil">엑셀에서 표를 복사해 Ctrl+V로 붙여 넣어도 돼요.</span>
           </button>
-          <button className="mt-3 text-action underline-offset-2 hover:underline" onClick={() => { const s = sampleWorkbook(); void openBuffer(s.buf, s.name); }}>
+          <button className="btn mt-3" onClick={() => { const s = sampleWorkbook(); void openBuffer(s.buf, s.name); }}>
             예시 파일로 먼저 써 보기
           </button>
         </section>

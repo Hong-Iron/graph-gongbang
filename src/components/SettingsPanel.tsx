@@ -29,7 +29,7 @@ export function SettingsPanel() {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <Group title="열">
-        <div className="mb-2 flex flex-wrap gap-1" aria-label="열 목록 (끌어서 x, y, 색 칸에 놓기)">
+        <div className="mb-2 flex flex-wrap gap-1 px-3" aria-label="열 목록 (끌어서 x, y, 색 칸에 놓기)">
           {cols.map((c) => (
             <span key={c.key} draggable onDragStart={(e) => e.dataTransfer.setData("text/col", c.key)} onDragEnd={() => setDrop(null)}
               className={`cursor-grab rounded-mark border border-rule px-1.5 py-0.5 text-xs ${spec.x === c.key ? "mark-x" : spec.y.includes(c.key) ? "mark-y" : "bg-paper"}`}

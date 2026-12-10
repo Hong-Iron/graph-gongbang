@@ -45,7 +45,7 @@ export function estimateTokens(s: string): number {
 
 async function exactTokens(base: string, s: string): Promise<number> {
   try {
-    const r = await fetch(url(base, "/tokenize"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: s }) });
+    const r = await fetch(url(base, "/tokenize"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: s }), signal: AbortSignal.timeout(5000) });
     if (r.ok) { const j = await r.json(); if (Array.isArray(j.tokens)) return j.tokens.length; }
   } catch { /* fall through */ }
   return estimateTokens(s);
@@ -55,6 +55,10 @@ async function exactTokens(base: string, s: string): Promise<number> {
 let chain: Promise<unknown> = Promise.resolve();
 let active: AbortController | null = null;
 export function cancelAi() { active?.abort(); }
+/** Generation speed of the last successful call (tokens/s), for the status panel. */
+let speedListener: ((tps: number) => void) | null = null;
+export function onSpeed(f: (tps: number) => void) { speedListener = f; }
+const CALL_TIMEOUT_MS = 240_000;
 function enqueue<T>(fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const run = async () => {
     active = new AbortController();
@@ -116,15 +120,16 @@ export function callJson<T>(o: CallOpts<T>): Promise<CallResult<T>> {
       if (++level >= o.levels) throw new AiError("budget", "데이터가 너무 커서 AI에게 보낼 수 없어요. 열을 직접 골라 주세요.");
       prompt = o.build(level);
     }
-    let fix: string | null = null;
+    let fix: { prev: string; note: string } | null = null;
+    let thinking = o.thinking ?? "off";
     let shortRetry = false;
     let contextRetry = false;
     for (let attempt = 0; attempt < 4; attempt++) {
       const messages: unknown[] = [{ role: "system", content: prompt.system }];
       const userText = prompt.user + (shortRetry ? "\n\n[주의] 지난 답이 너무 길어 잘렸어요. 꼭 필요한 항목만 짧게 답하세요." : "");
       messages.push({ role: "user", content: prompt.image ? [{ type: "text", text: userText }, { type: "image_url", image_url: { url: prompt.image } }] : userText });
-      if (fix) messages.push({ role: "user", content: fix });
-      const thinking = o.thinking ?? "off";
+      // a correction is a real turn: the model sees its own answer, then what was wrong with it
+      if (fix) messages.push({ role: "assistant", content: fix.prev }, { role: "user", content: fix.note });
       const body = {
         messages, temperature: 0.2, top_p: 0.9, max_tokens: o.maxTokens + (thinking === "off" ? 0 : thinking === "low" ? 1024 : 4096), stream: false,
         response_format: { type: "json_schema", json_schema: { name: o.stage, schema: o.schema, strict: true } },
@@ -135,13 +140,15 @@ export function callJson<T>(o: CallOpts<T>): Promise<CallResult<T>> {
       const t0 = performance.now();
       let r: Response;
       try {
-        r = await fetch(url(o.base, "/v1/chat/completions"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
+        r = await fetch(url(o.base, "/v1/chat/completions"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]) });
       } catch (e) {
         if (signal.aborted) throw new AiError("cancelled", "요청을 멈췄어요. 이전 그래프 그대로예요.");
+        if (e instanceof DOMException && e.name === "TimeoutError") throw new AiError("http", "AI가 4분 안에 답하지 못했어요. 「더 깊게」를 끄거나 요청을 짧게 해서 다시 해 주세요.");
         throw new AiError("offline", "내 PC AI에 연결되지 않았어요.");
       }
       if (!r.ok) {
         const txt = await r.text().catch(() => "");
+        if (r.status === 503) throw new AiError("http", "AI를 아직 불러오는 중이에요. 오른쪽 위 상태가 「연결됨」이 되면 다시 해 주세요.");
         if (/context|exceed|too long|n_ctx/i.test(txt) && !contextRetry && level + 1 < o.levels) {
           contextRetry = true; level++; prompt = o.build(level); o.onProgress?.("입력을 줄여서 다시 보내는 중"); continue;
         }
@@ -151,24 +158,28 @@ export function callJson<T>(o: CallOpts<T>): Promise<CallResult<T>> {
       const ch = j.choices?.[0];
       const content: string = ch?.message?.content ?? "";
       const outTok = j.usage?.completion_tokens;
-      const tps = outTok ? outTok / ((performance.now() - t0) / 1000) : undefined;
+      // llama-server reports pure generation speed; otherwise estimate from wall time
+      const tps: number | undefined = j.timings?.predicted_per_second ?? (outTok ? outTok / ((performance.now() - t0) / 1000) : undefined);
       if (ch?.finish_reason === "length") {
         if (!shortRetry) { shortRetry = true; o.onProgress?.("답이 길어서 짧게 다시 요청하는 중"); continue; }
         throw new AiError("truncated", "AI 답이 너무 길어서 끝까지 받지 못했어요.");
       }
+      // thinking mode with a forced schema can end with the answer missing: ask once more without thinking
+      if (!content.trim() && thinking !== "off") { thinking = "off"; o.onProgress?.("생각 없이 다시 요청하는 중"); continue; }
       let value: T;
       try {
         value = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, "").trim());
       } catch {
-        if (!fix) { fix = `직전 답이 올바른 JSON이 아니었어요. 스키마에 맞는 JSON만 다시 보내세요.\n직전 답: ${content.slice(0, 600)}`; continue; }
+        if (!fix) { fix = { prev: content.slice(0, 1500), note: "방금 답이 올바른 JSON이 아니었어요. 스키마에 맞는 JSON만 다시 보내세요." }; continue; }
         throw new AiError("invalid", "AI 답을 읽지 못했어요.");
       }
       const err = validate(value, o.schema) ?? o.accept?.(value) ?? null;
       if (err && import.meta.env.DEV) console.warn(`[ai:${o.stage}]`, err, content.slice(0, 400));
       if (err) {
-        if (!fix) { fix = `직전 답에 문제가 있어요: ${err}\n이 부분만 고친 JSON 전체를 다시 보내세요.\n직전 답: ${content.slice(0, 600)}`; continue; }
+        if (!fix) { fix = { prev: content.slice(0, 1500), note: `방금 답에 문제가 있어요: ${err}\n이 부분만 고친 JSON 전체를 다시 보내세요.` }; continue; }
         throw new AiError("invalid", "AI 답이 형식에 맞지 않았어요.");
       }
+      if (tps) speedListener?.(tps);
       return { value, shrunk: level, tps };
     }
     throw new AiError("invalid", "AI 답을 받지 못했어요.");

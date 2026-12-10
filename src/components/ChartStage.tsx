@@ -90,14 +90,14 @@ function Recommendations({ ds, doc }: { ds: Dataset; doc: Doc }) {
       {recs.map((r, i) => {
         const same = r.spec.mark === doc.spec.mark && r.spec.x === doc.spec.x && r.spec.agg === doc.spec.agg;
         return (
-          <button key={i} role="listitem" className={`group flex items-center gap-3 px-3 py-2 text-left hover:bg-ground ${i ? "border-l border-rule" : ""} ${same ? "bg-action-wash" : ""}`}
+          <button key={i} role="listitem" className={`group flex flex-col items-start gap-1 px-2 py-2 text-left md:flex-row md:items-center md:gap-3 md:px-3 hover:bg-ground ${i ? "border-l border-rule" : ""} ${same ? "bg-action-wash" : ""}`}
             onClick={() => { commit(r.label, (d) => ({ ...d, spec: { ...r.spec, title: d.spec.title === defaultSpec(ds).title ? r.spec.title : d.spec.title } })); void afterChange(false); }}>
             <div className="shrink-0 rounded-ctl border border-rule bg-paper">
               <Chart ds={ds} doc={{ ...doc, spec: r.spec, annotations: [], memos: [] }} width={92} height={52} mini />
             </div>
-            <div className="min-w-0">
-              <p className="font-[650]">{r.label}</p>
-              <p className="truncate text-xs text-pencil">{r.why}</p>
+            <div className="min-w-0" title={`${r.label}: ${r.why}`}>
+              <p className="truncate font-[650]">{r.label}</p>
+              <p className="line-clamp-2 hidden text-xs leading-[1.35] text-pencil md:block">{r.why}</p>
             </div>
           </button>
         );

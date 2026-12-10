@@ -1,4 +1,5 @@
-import { AiError, cancelAi, type Thinking } from "./ai";
+import { AiError, cancelAi, onSpeed, type Thinking } from "./ai";
+import { viewOf } from "./ops";
 import { buildChartData } from "./chartdata";
 import { computeFacts } from "./facts";
 import { svgToDataUrl } from "./export";
@@ -11,6 +12,12 @@ export const setChartSvg = (el: SVGSVGElement | null) => { chartSvg = el; };
 
 const base = () => getState().settings.aiBase;
 const aiOn = () => getState().ai.state === "ok";
+onSpeed((tps) => setState({ ai: { ...getState().ai, tps } }));
+
+/** An AI answer belongs to the graph it was asked about. If the user moved on meanwhile, it is dropped. */
+const unchanged = (node: string | null, doc: Doc | null) => getState().current === node && currentDoc() === doc;
+class Stale extends Error {}
+const STALE_MSG = "AI가 답하는 동안 그래프가 바뀌어서 그 답은 쓰지 않았어요. 다시 요청해 주세요.";
 
 function step(steps: string[], i: number, note?: string) { setState({ job: { steps, step: i, note } }); }
 function endJob(error?: string) {
@@ -27,8 +34,10 @@ export async function maybePickXY() {
   if (!s.ds || s.ds.confidence === "high" || !aiOn()) return;
   const steps = ["표 확인"];
   step(steps, 0);
+  const node = s.current, before = currentDoc();
   try {
     const r = await aiPickXY(base(), s.ds);
+    if (getState().ds !== s.ds || !unchanged(node, before)) { endJob(); return; } // the user already chose or opened another file
     const ds = getState().ds!;
     const spec = defaultSpec(ds);
     const col = (k: string | null) => ds.columns.find((c) => c.key === k);
@@ -62,6 +71,7 @@ export async function runRequest(request: string, thinking: Thinking = "low") {
       selection: selectionFragment(sel, cd, s.ds), facts, onProgress: (m) => step(steps, 0, m),
     });
     const plan = r.value;
+    if (!unchanged(s.current, doc)) { endJob(STALE_MSG); return; }
     if (r.shrunk) toast("데이터가 커서 일부만 AI에게 보여 줬어요. 결과가 이상하면 열을 직접 골라 주세요.");
     if (plan.intent === "answer") {
       setState({ proposal: { doc, changes: [], label: request, answer: plan.answer }, job: null });
@@ -98,7 +108,9 @@ export async function afterChange(review: boolean) {
         const doc = currentDoc()!;
         const lint = codeLint(buildChartData(s.ds, doc), doc.spec);
         const img = await svgToDataUrl(chartSvg);
-        const r = await aiReview(base(), img, doc.spec, s.ds, lint);
+        const node = getState().current;
+        const r = await aiReview(base(), img, doc.spec, viewOf(s.ds, doc), lint);
+        if (!unchanged(node, doc)) throw new Stale();
         const fixes = Object.entries(r.value.fixes ?? {}).filter(([k, v]) => v !== undefined && ["legend", "title", "xTitle", "yTitle", "yMin", "yMax"].includes(k));
         if (!fixes.length) break;
         const tried: Doc = structuredClone(doc);
@@ -116,7 +128,7 @@ export async function afterChange(review: boolean) {
     endJob();
   } catch (e) {
     if (e instanceof AiError && e.kind === "cancelled") return;
-    endJob(message(e));
+    endJob(e instanceof Stale ? STALE_MSG : message(e));
   }
 }
 
@@ -125,22 +137,25 @@ export async function describe(steps = ["설명"]) {
   const doc = currentDoc();
   if (!s.ds || !doc) return;
   step(steps, steps.indexOf("설명"));
+  const node = s.current;
+  const view = viewOf(s.ds, doc);
   const facts = computeFacts(buildChartData(s.ds, doc));
-  const r = await aiDescribe(base(), doc.spec, s.ds, facts);
+  const r = await aiDescribe(base(), doc.spec, view, facts);
   let template = r.value.sentences.join(" ");
   let polished = false;
   if (getState().settings.polish) {
     step(steps, steps.indexOf("설명"), "문장 다듬는 중");
     // polishing is optional: if it fails, the checked draft stays
-    const p = await aiPolish(base(), template, s.ds.columns.map((c) => c.name)).catch((e) => { if (e instanceof AiError && e.kind === "cancelled") throw e; return null; });
+    const p = await aiPolish(base(), template, view.columns.map((c) => c.name)).catch((e) => { if (e instanceof AiError && e.kind === "cancelled") throw e; return null; });
     if (p && !p.kept) { template = p.text; polished = true; }
   }
+  if (!unchanged(node, doc)) throw new Stale();
   amend((d) => ({ ...d, description: { template, polished } }));
 }
 
 export async function describeNow() {
   if (!aiOn()) { toast("내 PC AI에 연결되지 않았어요.", "error"); return; }
-  try { await describe(); endJob(); } catch (e) { if (!(e instanceof AiError && e.kind === "cancelled")) endJob(message(e)); }
+  try { await describe(); endJob(); } catch (e) { if (!(e instanceof AiError && e.kind === "cancelled")) endJob(e instanceof Stale ? STALE_MSG : message(e)); }
 }
 
 const shortLabel = (s: string) => (s.length > 18 ? s.slice(0, 17) + "…" : s);

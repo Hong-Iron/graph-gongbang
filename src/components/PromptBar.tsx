@@ -40,7 +40,7 @@ export function PromptBar() {
         </div>
       ) : (
         <div className="flex items-center gap-2">
-          <label htmlFor="prompt" className="shrink-0 text-pencil">말로 요청하기</label>
+          <label htmlFor="prompt" className="sr-only shrink-0 text-pencil md:not-sr-only">말로 요청하기</label>
           <input
             id="prompt" className="ctl h-8 min-w-0 flex-1" value={text} onChange={(e) => setText(e.target.value)}
             placeholder={ai === "ok" ? (sel ? `고른 점 ${sel}개에 대해 요청하기` : `예: ${examples[0]}`) : "내 PC AI가 연결되면 말로 고칠 수 있어요. 지금은 오른쪽에서 직접 바꿔 주세요."}
@@ -52,7 +52,7 @@ export function PromptBar() {
               {examples.map((ex) => <button key={ex} className="btn h-7 text-xs" onClick={() => send(ex)}>{ex}</button>)}
             </div>
           )}
-          <label className="flex shrink-0 items-center gap-1.5 text-xs text-pencil" title="AI가 더 오래 생각해요. 느려지지만 복잡한 요청에 좋아요.">
+          <label className="hidden shrink-0 items-center gap-1.5 text-xs text-pencil sm:flex" title="AI가 더 오래 생각해요. 느려지지만 복잡한 요청에 좋아요.">
             <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} disabled={ai !== "ok"} />더 깊게
           </label>
           <button className="btn btn-primary" disabled={ai !== "ok" || !text.trim()} onClick={() => send()}>보내기</button>

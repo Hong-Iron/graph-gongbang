@@ -2,7 +2,7 @@ import { scaleBand, scaleLinear, scaleLog, scaleTime } from "d3-scale";
 import { line as d3line } from "d3-shape";
 import { forwardRef, useMemo, useRef, useState } from "react";
 import { describeOp } from "../lib/ops";
-import { buildChartData, fmt, fmtDate, fmtX, linearFit, lttb, type ChartData, type Pt } from "../lib/chartdata";
+import { buildChartData, tickFormat, fmt, fmtDate, fmtX, linearFit, lttb, type ChartData, type Pt } from "../lib/chartdata";
 import { amend, commit, getState, select, useStore } from "../lib/store";
 import type { Annotation, Dataset, Doc, PointRef } from "../lib/types";
 
@@ -248,6 +248,8 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
   const ann = (a: Annotation): Annotation => ({ ...a, ...(livePos[a.id] ?? {}) });
   const xTicks = xs.band ? xs.band.domain().filter((_, i, arr) => arr.length <= 16 || i % Math.ceil(arr.length / 16) === 0) : xs.lin!.ticks(Math.max(2, Math.floor(iw / 90)));
   const yTicks = (ys.ticks as (n: number) => number[])(Math.max(2, Math.floor(ih / 50)));
+  const yFmt = tickFormat(yTicks, !!spec.logY);
+  const xFmt = tickFormat(xs.band || cd.xType === "time" ? [] : (xTicks as number[]));
   const sourceLine = `자료: ${ds.fileName} ${ds.sheetName} ${rangeLabel(ds)}${cd.excludedCount ? ` · ${cd.excludedCount}개 점 제외(${[...new Set(Object.values(doc.excluded))].slice(0, 2).join(", ")})` : ""}${doc.ops?.length ? ` · ${doc.ops.slice(0, 3).map((o) => describeOp(o, ds.columns)).join(", ")}${doc.ops.length > 3 ? ` 외 ${doc.ops.length - 3}개` : ""}` : ""}`;
 
   return (
@@ -289,7 +291,7 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
         {!mini && yTicks.map((t) => (
           <g key={t} transform={`translate(0,${ys(t)})`}>
             <line x1={0} x2={iw} stroke={RULE} strokeWidth={t === 0 ? 1 : 0.75} />
-            <text x={-8} dy="0.32em" textAnchor="end" fontSize={12} fill={PENCIL} style={{ fontVariantNumeric: "tabular-nums" }}>{fmt(t)}</text>
+            <text x={-8} dy="0.32em" textAnchor="end" fontSize={12} fill={PENCIL} style={{ fontVariantNumeric: "tabular-nums" }}>{yFmt(t)}</text>
           </g>
         ))}
         {!mini && (
@@ -301,7 +303,7 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
               return (
                 <g key={i} transform={`translate(${px},${ih})`}>
                   <line y2={5} stroke={INK} />
-                  <text y={20} textAnchor="middle" fontSize={12} fill={PENCIL} style={{ fontVariantNumeric: "tabular-nums" }}>{typeof v === "number" ? (cd.xType === "time" ? fmtDate(v) : fmt(v)) : cut(String(v), 10)}</text>
+                  <text y={20} textAnchor="middle" fontSize={12} fill={PENCIL} style={{ fontVariantNumeric: "tabular-nums" }}>{typeof v === "number" ? (cd.xType === "time" ? fmtDate(v) : xFmt(v)) : cut(String(v), 10)}</text>
                 </g>
               );
             })}
