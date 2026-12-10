@@ -1,87 +1,50 @@
-# DESIGN.md — <템플릿 이름>
+# DESIGN.md — 그래프공방
 
-이 파일은 이 프로젝트의 디자인 결정을 한 곳에 적는다. 나중에 이 프로젝트를 고치는 에이전트는 코드를 뒤지기
-전에 이 파일을 읽는다. 템플릿을 만들 때 `<…>` 를 전부 채우고, 사용자 요청으로 결정이 바뀌면 여기부터 고친다.
-토큰의 원본은 `src/styles.css` 의 `@theme static` 블록이며, 이 표는 그 값을 설명한다 — 둘이 어긋나면 CSS 가 맞다.
+이 프로젝트의 디자인 결정을 한 곳에 적는다. 토큰의 원본은 `src/styles.css`의 `@theme` 블록이며, 둘이 어긋나면 CSS가 맞다.
 
 ## 한 줄
 
-<이 사이트/앱이 무엇이고 어떤 인상을 주는지 한 문장. 예: 「어두운 전시 벽 위에 사진 한 장씩, 인터페이스는 물러난다」>
+「형광펜과 교정지」. 엑셀 사용자가 원본 위에 형광펜을 긋고, 교정지에 빨간 펜으로 고치듯 그래프를 다듬는다.
 
-## 정체성 (template.json 과 같은 값)
+## 색
 
-| 항목 | 값 |
-|---|---|
-| grammar | `<chaptered-editorial / filmic-one-shot / live-surface / continuous-world / typographic-poster / gallery / split-stage / rhythmic-cutlist>` |
-| ground | `<light / dark / hard-cut>` — `<어디에 data-ground="dark" 를 다는지: body 전체 / 2·4·6번째 섹션 …>` |
-| type_pair | `<Pretendard>` (본문) + `<두 번째 가족>` (`<어디에 쓰는지: 제목·숫자·캡션>`) — 출처 `<Google Fonts OFL / public/fonts/ + 라이선스 파일>` |
-| signature move | `<이 템플릿에만 있는 상호작용 한 문장>` — 구현 `<파일:컴포넌트>`, reduced-motion 에서는 `<어떻게 되는지>` |
-| nav | `<상단 고정 얇은 바 4링크 / 숨김 후 스크롤 시 등장 / 좌측 레일 …>` |
-| hero | `<전면 사진 + 14px 이름 / 120–160px 선언형 타이포 / 고정 제품 이미지 …>` |
-| acts (섹션 순서) | `<1 → 2 → 3 → … → close>` |
-| close (페이지 끝) | `<뷰포트 폭 워드마크 / 문의 서랍 / 지도 + 주소 …>` |
-| owner screens | `/admin` = `src/owner/`(src/owner/OWNER.md) — `<탭: 주문·예약·설정 …>`, 상태 흐름 `<content.ts 의 defineStatuses 이름>`, 소유자가 고치는 설정 `<settings 키: hours, closed, …>`. 토큰만 쓴다: `<그대로 / 소유자 화면만 data-ground="light" 등>` |
+- Tailwind 기본 팔레트는 `--color-*: initial`로 통째로 지웠다. 아래 색만 존재한다.
+- 화면의 90%는 무채색: ground `#F2F3F2`, paper `#FFFFFF`, rule `#D9DCDD`, ink `#1E2328`, pencil `#5D656D`.
+- 상호작용 강조는 하나: action `#1F5FBF` (wash `#E6EEF9`).
+- 형광펜 두 색은 표 위에서만 쓴다: x 노랑 `#FFE45C`, y 민트 `#7EE0C3`. 그래프 안에는 절대 나오지 않는다.
+- 오류·삭제: red `#C8322A`.
+- 그래프 계열 색은 Okabe–Ito(색각 이상 안전) 순서 고정.
 
-## 토큰 — `src/styles.css` 에서 바꾼 것
+## 글자
 
-기본값과 다른 토큰만 적는다. 안 적힌 것은 `_base` 기본값이다.
+- Wanted Sans Variable(앱에 포함, 오프라인 동작) → Pretendard → 시스템 한글 글꼴.
+- 단계: 12 / 13 / 15(본문, 행간 1.7) / 20 / 32. 굵기 400·650·700.
+- 숫자는 `.num`(tabular-nums). 기울임꼴 없음. `word-break: keep-all`.
 
-| 토큰 | 값 | 이유 |
-|---|---|---|
-| `--font-display` | `<"Noto Serif KR", var(--font-body)>` | `<왜 이 서체인지>` |
-| `--color-accent` / `--color-on-accent` | `<#…>` / `<#…>` | `<어디에만 쓰는지 — 보통 한 군데>` |
-| `--color-ground` (dark) | `<#0b0d10>` | `<순검정이 아닌 이유 / 사진과의 관계>` |
-| `--display-lg` 사용처 | `<h1 only>` | `<데스크톱 몇 px 까지 허용했는지>` |
-| `--spacing-section` | `<기본>` | |
-| `--radius-card` / `--radius-media` | `<기본 / 0>` | `<사진은 각지게 등>` |
-| `<추가 토큰>` | | |
+## 모양
 
-## 타입 스케일 적용
+- 영역은 카드가 아니라 1px 구분선으로 나눈다. 그림자는 떠 있는 창(대화상자·알림)에만.
+- 모서리: 형광펜 2px, 입력·버튼 4px, 떠 있는 창 8px.
+- 아이콘(Phosphor)은 동작에만. 이모지 없음. 버튼은 동사로("PNG로 저장").
 
-| 역할 | 클래스/토큰 | 굵기 · 행간 · 자간 |
-|---|---|---|
-| 디스플레이(히어로) | `.display` / `.display-lg` | `<600 · 0.92 · -0.035em>` |
-| 섹션 제목 | `text-step-4 font-display` | `<…>` |
-| 본문 | `text-step-0 measure` | `<400 · 1.7>` |
-| 캡션 · 라벨 | `text-step--1 .caps` | `<…>` |
-| 숫자 · 데이터 | `font-mono .tnum` | `<…>` |
+## 화면 구성 (데스크톱 1920px 기준)
 
-## 모션
+- 위: 로고 · 파일 이름 · AI 상태 · 양식 · 내보내기 · 설정.
+- 왼쪽: 작업 흐름(가지가 생기는 되돌리기). 가운데: 시트/그래프 탭 + 말로 요청하기. 오른쪽: 열·데이터 가공·모양·축·AI가 바꾼 것.
+- 휴대폰은 결과 확인용. 위 막대는 줄바꿈 없이 로고와 상태만.
 
-| 어디 | 무엇 | 구현 |
-|---|---|---|
-| 섹션 등장 | `.reveal` 한 번 | `_base` |
-| `<시그니처 무브>` | `<무엇이 어떻게 움직이는지>` | `<animation-timeline: scroll() + 대체: trackScrollProgress>` |
-| 라우트 전환 | View Transitions | `<Link viewTransition>` |
-| hover/focus | 모든 링크·버튼·카드 | `<색 / 밑줄 / translate>` |
-| reduced-motion | 비필수 모션 전부 정지, 최종 상태 유지 | `_base` 블록 + `<템플릿 추가분>` |
+## 상태 · 피드백
 
-## 상태 · 피드백 · 빈 화면
+- AI 작업은 단계 표시(기획 → 그리기 → 점검 → 설명)와 취소(Esc).
+- AI 제안은 흐린 지금 모양 위에 미리보기 → 적용(Enter)/취소(Esc).
+- 설명의 숫자는 「숫자 n개가 원본과 일치」로 대조 결과를 보여 준다.
 
-- 상태 색: `text-ok` `text-warn` `text-danger` `text-info` (+ `bg-…/15`). 색만으로 상태를 말하지 않는다(아이콘·문구 동반).
-- 폼: 라벨은 입력 위, 오류는 필드 아래 `text-danger`, 접수 완료는 서버 확인 뒤에만.
-- 빈 상태: `<어떤 화면에 어떤 문구와 다음 행동>`.
-- 소유자 화면(`/admin`): `src/owner/` 부품(레일·아래 탭, RecordList, DetailDrawer, SettingsForm). 밀도 `--spacing-control-sm`, 900px 이상 표 / 아래 카드 + 시트. `<바꾼 점>`.
+## 로고
 
-## 미디어
-
-| 파일 | 역할 | 비율 · 크기 | 출처(docs/ASSETS.md) |
-|---|---|---|---|
-| `public/images/<…>.webp` | `<히어로>` | `<16:9 · 1600px · 180 KB>` | `<baze gen image, 2026-11-09>` |
-
-`public/images/` 합계 `<… MB>` / 4 MB. 생성 사진은 견본이다 — 「고객 작업」으로 쓰지 않는다.
-
-## 폰 (375 / 402)
-
-- `<무엇이 바뀌는지: 챕터가 카드로 쌓임 / 탭이 가로 스냅 레일 / 고정 이미지 55vh …>`
-- `<무엇은 유지되는지: 워드마크 크기 / 슬라이더 …>`
+- `public/logo.svg`, `public/favicon.ico`, `src/components/Logo.tsx`.
+- 민트 세로 형광펜(y) + 노랑 가로 형광펜(x) 위에 먹색 꺾은선. 형광펜 두 색이 겹치는 곳은 multiply.
 
 ## 바꾸면 안 되는 것
 
-- `src/routes.tsx` 가 유일한 라우트 표, `main.tsx` 의 `window.__baze` 줄, `/api/*`, `schema.sql` 은 더하기만.
-- 두 가족을 넘는 서체, 섹션당 둘 이상의 등장 연출, 시그니처 무브 밖의 큰 모션.
-- `<이 템플릿 고유의 금지: 예 — 사진 위 그라데이션 오버레이 금지, 액센트는 CTA 한 곳>`
-
-## 변경 기록
-
-- `<2026-11-09>` — `<초기 설계, 참고: REBUILD-BRIEF-2026-11-09.md>`
+- 보라·인디고 그라데이션, 카드 안의 카드, 영문 대문자 꼬리표, 깜박이는 장식 점.
+- 원본 파일을 쓰는 동작. 모든 변경은 작업 흐름 안에서만.

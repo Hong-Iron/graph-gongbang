@@ -1,0 +1,26 @@
+# 그래프공방
+
+## 이 앱
+
+- 친구(실험·측정 데이터를 엑셀로 정리하는 사람)를 위한 Windows용 그래프 프로그램. 승인된 설계도는 `.baze/plan.md`(사본: `.baze-files/outputs/그래프공방_설계도.md`).
+- 완성본은 서버 없이 사용자 PC에서 돈다: `llama-server`가 Qwen4-35B-A3B UD-IQ4_XS를 띄우고 `--path`로 빌드된 화면(`dist`)도 함께 준다. BAZE 호스팅에 올리지 않는다.
+- 미리보기에서는 `scripts/dev-ai-proxy.mjs`가 같은 경로로 클라우드 모델을 대신 연결한다(개발용, 앱 키 불필요).
+- 화면은 한 페이지(`src/pages/Home.tsx`): 왼쪽 작업 흐름, 가운데 시트/그래프 탭과 말로 요청하기, 오른쪽 열·데이터 가공·모양·축·AI가 바꾼 것. 대화상자: 내보내기, 양식, 진단과 설정, 여러 파일, 나란히 비교.
+- 저장: 원본 파일은 저장하지 않는다. 작업 흐름·양식·설정은 브라우저 IndexedDB(`src/lib/idb.ts`)에만.
+- 데이터 가공은 고정 명령(`src/lib/ops.ts`: filter, range, sort, group, derive, pivot)만. AI도 이 JSON만 낸다. 새 열 계산은 전용 계산기(허용 함수만).
+- 설명 속 숫자는 코드가 사실표로 계산하고 AI는 `{F번호}`로만 인용, 숫자 대조로 확인.
+- AI 호출마다 새 대화, 단계별 입력 예산(전체 12K), 스키마 검사 후 한 번 고치기, 실패하면 규칙 기본값.
+
+## Windows 꾸러미
+
+- `windows/install.bat`, `start.bat`, `tools/*.ps1`(PowerShell 5.1 호환: `??`, `&&`, 삼항 금지), `README.txt`.
+- `npm run package:windows`가 빌드 후 `release/GraphGongbang-windows-<버전>.zip`을 만든다. ps1/txt에는 BOM과 CRLF를 붙인다(5.1이 BOM 없는 UTF-8을 CP949로 읽음).
+- 설치 위치 `%LOCALAPPDATA%\GraphGongbang`. 설정 `config.json`(port, ctx, nCpuMoe, backend, llamaTag).
+- 시작 스크립트: 모르는 옵션 제거, 메모리 부족이면 `--n-cpu-moe` +6 재시도(최대 48), 모델이 없으면 화면만 띄움.
+- 모의 시험: pwsh(~/.cache/pwsh) + 가짜 GitHub/HF 서버 + 가짜 nvidia-smi·llama-server로 처음 설치, 이어 받기, 재시도, 이미 켜짐, 모델 없음을 확인했다. 실제 Windows·NVIDIA 장비 시험은 아직 없다.
+- 시험용 환경 변수: GG_HOME, GG_RELEASE_API, GG_HF_BASE, GG_TEST, GG_ASSUME_YES, GG_NO_BROWSER, GG_NO_START.
+
+## 결정
+
+- 디자인 「형광펜과 교정지」(`DESIGN.md`). 보라 그라데이션·카드 남용·이모지 금지.
+- 기준 사양: 그래픽카드 12GB, RAM 32GB, `mmproj-F16`, `--n-cpu-moe 28`에서 시작.

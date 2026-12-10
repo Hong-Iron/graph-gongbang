@@ -1,44 +1,164 @@
-// _base 첫 화면 견본: 소유자 설정(공지·영업시간)을 읽어 보여 주고, 문의를 서버에 저장한다. 새 템플릿은 통째로 바꾼다.
-import { useState, type FormEvent } from "react";
-import { content, settings } from "../content";
-import { api } from "../lib/api";
-import { usePublicSettings } from "../lib/data";
-import { describeSetting } from "../lib/settings";
+import { ChartLineUp, FileArrowUp, Table } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
+import { ChartStage } from "../components/ChartStage";
+import { FlowPanel } from "../components/FlowPanel";
+import { LogoMark } from "../components/Logo";
+import { Panels } from "../components/Panels";
+import { PromptBar } from "../components/PromptBar";
+import { SettingsPanel } from "../components/SettingsPanel";
+import { SheetView } from "../components/SheetView";
+import { TopBar, useAiStatus } from "../components/TopBar";
+import { openBuffer, openFiles, openPasted } from "../lib/files";
+import { cancel } from "../lib/pipeline";
+import { sampleWorkbook } from "../lib/sample";
+import { clearSel, getState, redo, restore, setState, undo, useStore } from "../lib/store";
 
 export default function Home() {
-  const s = usePublicSettings(settings);
-  const [sent, setSent] = useState<{ code?: string; error?: string; busy?: boolean }>({});
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    setSent({ busy: true });
-    try {
-      const r = await api<{ code: string }>("/api/inquiries", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(form))) });
-      form.reset();
-      setSent({ code: r.code });
-    } catch (err) { setSent({ error: (err as Error).message }); }
-  }
+  const restored = useStore((s) => s.restored);
+  const ds = useStore((s) => s.ds);
+  const view = useStore((s) => s.view);
+  const toast = useStore((s) => s.toast);
+  const [dragging, setDragging] = useState(false);
+  useAiStatus();
+
+  useEffect(() => { void restore(); }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+      else if (mod && e.key.toLowerCase() === "y" && !typing) { e.preventDefault(); redo(); }
+      else if (mod && e.key.toLowerCase() === "o") { e.preventDefault(); document.getElementById("file-input")?.click(); }
+      else if (mod && e.key.toLowerCase() === "e" && getState().ds) { e.preventDefault(); setState({ panel: "export" }); }
+      else if (e.key === "Escape" && !typing) {
+        if (getState().panel) setState({ panel: null });
+        else if (getState().job) cancel();
+        else clearSel();
+      } else if (!typing && !mod && getState().ds && (e.key === "1" || e.key === "2")) setState({ view: e.key === "1" ? "sheet" : "chart" });
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (["INPUT", "TEXTAREA"].includes(t.tagName)) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (text.includes("\t") && text.split("\n").length > 2) { e.preventDefault(); void openPasted(text); }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("paste", onPaste); };
+  }, []);
+
   return (
-    <main className="mx-auto grid max-w-xl gap-8 px-gutter py-12">
-      {s.notice && <p className="rounded-control bg-ground-2 px-4 py-2 text-step--1" role="note">{s.notice}</p>}
-      <header>
-        <h1 className="font-display text-step-4 font-semibold leading-heading tracking-heading">{content.title}</h1>
-        <p className="mt-2 text-ink-2">
-          {describeSetting(settings.hours, s.hours)} · {describeSetting(settings.closed, s.closed)} 휴무
-          {!s.open && " · 지금은 온라인 접수를 잠시 멈췄어요"}
-        </p>
-      </header>
-      {sent.code ? (
-        <p className="rounded-card border border-ok/30 bg-ok/10 p-5" role="status">문의를 보냈어요. 접수 번호 <b className="font-mono">{sent.code}</b></p>
+    <div
+      className="flex h-full flex-col"
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false); }}
+      onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDragging(false); void openFiles([...e.dataTransfer.files]); }}
+    >
+      <TopBar />
+      {!restored ? (
+        <div className="flex-1" />
+      ) : !ds ? (
+        <Welcome />
       ) : (
-        <form onSubmit={submit} className="grid gap-4">
-          <label className="grid gap-1.5"><span className="font-medium">이름</span><input name="name" required autoComplete="name" className="px-3" /></label>
-          <label className="grid gap-1.5"><span className="font-medium">연락처</span><input name="contact" required placeholder="010-0000-0000" className="px-3" /></label>
-          <label className="grid gap-1.5"><span className="font-medium">문의 내용</span><textarea name="message" required rows={4} className="px-3 py-2" /></label>
-          {sent.error && <p className="text-step--1 text-danger" role="alert">{sent.error}</p>}
-          <button disabled={sent.busy || !s.open} className="h-control rounded-control bg-accent font-medium text-on-accent hover:opacity-90 disabled:opacity-50">{sent.busy ? "보내는 중…" : "문의 보내기"}</button>
-        </form>
+        <div className="flex min-h-0 flex-1">
+          <aside className="hidden w-56 shrink-0 border-r border-rule bg-paper lg:block"><FlowPanel /></aside>
+          <aside className="w-12 shrink-0 border-r border-rule bg-paper lg:hidden"><FlowPanel collapsed /></aside>
+          <main className="flex min-w-0 flex-1 flex-col bg-paper">
+            <div className="flex h-9 shrink-0 items-end gap-0 border-b border-rule px-3" role="tablist" aria-label="보기">
+              <Tab on={view === "sheet"} onClick={() => setState({ view: "sheet" })} icon={<Table size={15} />} label="시트" k="1" />
+              <Tab on={view === "chart"} onClick={() => setState({ view: "chart" })} icon={<ChartLineUp size={15} />} label="그래프" k="2" />
+            </div>
+            <div className="min-h-0 flex-1">{view === "sheet" ? <SheetView /> : <ChartStage />}</div>
+            <PromptBar />
+          </main>
+          <aside className="w-72 shrink-0 border-l border-rule bg-paper"><SettingsPanel /></aside>
+        </div>
       )}
-    </main>
+      <Panels />
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-ink/20">
+          <p className="rounded-pop bg-paper px-6 py-4 text-base font-[650] shadow-pop">놓으면 열어요. 원본 파일은 바뀌지 않아요.</p>
+        </div>
+      )}
+      {toast && (
+        <div role="status" aria-live="polite" className={`fixed bottom-16 left-1/2 z-50 max-w-[560px] -translate-x-1/2 rounded-pop px-4 py-2.5 shadow-pop ${toast.tone === "error" ? "bg-red text-white" : "bg-ink text-white"}`}>
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Tab({ on, onClick, icon, label, k }: { on: boolean; onClick: () => void; icon: React.ReactNode; label: string; k: string }) {
+  return (
+    <button role="tab" aria-selected={on} onClick={onClick} title={`${label} (${k})`}
+      className={`-mb-px flex h-8 items-center gap-1.5 border-b-2 px-3 ${on ? "border-ink font-[650]" : "border-transparent text-pencil hover:text-ink"}`}>
+      {icon}{label}
+    </button>
+  );
+}
+
+function Welcome() {
+  const templates = useStore((s) => s.templates);
+  const ai = useStore((s) => s.ai.state);
+  return (
+    <div className="flex min-h-0 flex-1 overflow-auto">
+      <div className="mx-auto grid w-full max-w-[1040px] grid-cols-1 gap-10 px-8 py-14 md:grid-cols-[1.3fr_1fr]">
+        <section>
+          <div className="mb-6 flex items-center gap-3">
+            <LogoMark size={40} />
+            <h1 className="text-xl font-[700] tracking-[-0.02em]">표를 놓으면, 그래프가 됩니다</h1>
+          </div>
+          <p className="mb-8 max-w-[44ch] text-base leading-[1.75] text-pencil">
+            엑셀이나 CSV를 이 창에 끌어다 놓으세요. 표를 찾아 x·y에 형광펜을 긋고 그래프를 그려요.
+            원본 파일은 읽기만 하고 절대 바꾸지 않아요.
+          </p>
+          <button
+            className="group flex w-full flex-col items-start gap-2 rounded-pop border-2 border-dashed border-rule bg-paper px-6 py-8 text-left hover:border-action"
+            onClick={() => document.getElementById("file-input")?.click()}
+          >
+            <span className="flex items-center gap-2 text-base font-[650]"><FileArrowUp size={22} />파일 고르기 또는 여기에 놓기</span>
+            <span className="text-pencil">.xlsx · .xls · .csv · 여러 파일을 한꺼번에 놓으면 같은 양식으로 그려요 · Ctrl+V로 엑셀 표 붙여 넣기</span>
+          </button>
+          <button className="mt-3 text-action underline-offset-2 hover:underline" onClick={() => { const s = sampleWorkbook(); void openBuffer(s.buf, s.name); }}>
+            예시 파일로 먼저 써 보기
+          </button>
+        </section>
+        <section className="space-y-6 md:pt-16">
+          <div>
+            <h2 className="mb-2 text-xs font-[650] text-pencil">이렇게 흘러가요</h2>
+            <ol className="space-y-2.5">
+              {[
+                ["표 찾기", "제목 줄, 빈 줄, 칸 안의 단위(V, mm)를 알아서 걸러요"],
+                ["x·y 형광펜", "노란 칸이 x, 민트 칸이 y예요. 열 머리를 눌러 바꿔요"],
+                ["그래프 고치기", "끌어서 고른 점에 의견·삭제·추가, 메모는 끌어서 이동"],
+                ["설명 쓰기", "숫자는 코드가 원본에서 계산하고, AI는 문장만 써요"],
+              ].map(([t, d], i) => (
+                <li key={t} className="grid grid-cols-[22px_1fr] gap-2">
+                  <span className="num text-pencil">{i + 1}</span>
+                  <span><strong className="font-[650]">{t}</strong> <span className="text-pencil">{d}</span></span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="border-t border-rule pt-5">
+            <h2 className="mb-2 text-xs font-[650] text-pencil">내 PC AI</h2>
+            <p className="text-pencil">
+              {ai === "ok" ? "연결됐어요. 말로 고치기, 그림 점검, 설명 쓰기를 쓸 수 있어요."
+                : ai === "loading" ? "AI를 불러오고 있어요. 처음 한 번은 1~2분 걸려요."
+                : "아직 연결되지 않았어요. AI 없이도 그래프 그리기와 편집은 모두 돼요."}
+            </p>
+          </div>
+          {templates.length > 0 && (
+            <div className="border-t border-rule pt-5">
+              <h2 className="mb-2 text-xs font-[650] text-pencil">저장한 양식 {templates.length}개</h2>
+              <p className="text-pencil">머리글이 같은 파일을 열면 자동으로 제안해요.</p>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
   );
 }
