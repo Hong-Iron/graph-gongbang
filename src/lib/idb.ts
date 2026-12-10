@@ -25,3 +25,13 @@ export async function idbSet(key: string, value: unknown): Promise<void> {
     t.onerror = () => rej(t.error);
   });
 }
+
+export async function idbDel(key: string): Promise<void> {
+  const db = await open();
+  return new Promise((res, rej) => {
+    const t = db.transaction("kv", "readwrite");
+    t.objectStore("kv").delete(key);
+    t.oncomplete = () => res();
+    t.onerror = () => rej(t.error);
+  });
+}

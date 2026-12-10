@@ -1,9 +1,10 @@
-import { CaretDown, DownloadSimple, GearSix, Stack } from "@phosphor-icons/react";
+import { DownloadSimple, GearSix, Stack } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { checkStatus } from "../lib/ai";
-import { ACCEPT, getLastBuffer, openBuffer, openFiles } from "../lib/files";
+import { ACCEPT, openFiles } from "../lib/files";
 import { getState, setState, useStore } from "../lib/store";
 import { Logo } from "./Logo";
+import { TabBar } from "./TabBar";
 import { Spinner } from "./Spinner";
 
 export function useAiStatus() {
@@ -75,37 +76,13 @@ export function AiBadge() {
 export function TopBar() {
   const ds = useStore((s) => s.ds);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [menu, setMenu] = useState(false);
-  const menuBox = useDismiss(menu, () => setMenu(false));
   return (
-    <header className="flex h-10 shrink-0 items-center gap-3 border-b border-rule bg-paper px-3">
+    <header className="flex h-10 shrink-0 items-center gap-3 border-b border-rule bg-paper pl-3 pr-2">
       <Logo />
-      <div className="hidden h-5 w-px bg-rule sm:block" />
-      {ds ? (
-        <div className="relative min-w-0" ref={menuBox}>
-          <button className="btn btn-quiet max-w-[140px] sm:max-w-[320px]" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
-            <span className="truncate">{ds.fileName}</span>
-            {ds.sheetNames.length > 1 && <span className="text-pencil">{ds.sheetName}</span>}
-            <CaretDown size={12} />
-          </button>
-          {menu && (
-            <div className="absolute left-0 top-9 z-40 w-64 rounded-pop border border-rule bg-paper py-1 shadow-pop" role="menu">
-              <button role="menuitem" className="block w-full px-3 py-1.5 text-left hover:bg-ground" onClick={() => { setMenu(false); fileRef.current?.click(); }}>다른 파일 열기 <span className="float-right text-pencil">Ctrl+O</span></button>
-              {ds.sheetNames.length > 1 && <div className="my-1 border-t border-rule" />}
-              {ds.sheetNames.length > 1 && ds.sheetNames.map((n) => (
-                <button key={n} role="menuitem" className={`block w-full px-3 py-1.5 text-left hover:bg-ground ${n === ds.sheetName ? "font-[650]" : ""}`}
-                  onClick={() => { setMenu(false); const b = getLastBuffer(); if (b) void openBuffer(b.buf, b.name, n); }}>
-                  {n}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <span className="hidden whitespace-nowrap text-pencil sm:inline">파일을 열어 주세요</span>
-      )}
+      <div className="hidden h-5 w-px shrink-0 bg-rule sm:block" />
+      <TabBar onOpen={() => fileRef.current?.click()} />
       <input ref={fileRef} id="file-input" type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; void openFiles(fs); }} />
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <AiBadge />
         <div className="mx-1 hidden h-5 w-px bg-rule md:block" />
         {ds && <button className="btn btn-quiet" onClick={() => setState({ panel: "template" })} aria-label="양식"><Stack size={16} aria-hidden /><span className="hidden md:inline">양식</span></button>}

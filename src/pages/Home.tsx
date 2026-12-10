@@ -9,10 +9,11 @@ import { Spinner } from "../components/Spinner";
 import { SettingsPanel } from "../components/SettingsPanel";
 import { SheetView } from "../components/SheetView";
 import { TopBar, useAiStatus } from "../components/TopBar";
-import { openBuffer, openFiles, openPasted } from "../lib/files";
+import { openBuffer, openFiles, openPasted, rereadActive } from "../lib/files";
 import { cancel } from "../lib/pipeline";
 import { sampleWorkbook } from "../lib/sample";
-import { clearSel, getState, redo, restore, setState, undo, useStore } from "../lib/store";
+import { clearSel, getState, redo, setState, undo, useStore } from "../lib/store";
+import { closeTab, dismissReread, restoreWorkspace } from "../lib/tabs";
 
 export default function Home() {
   const restored = useStore((s) => s.restored);
@@ -20,11 +21,12 @@ export default function Home() {
   const view = useStore((s) => s.view);
   const toast = useStore((s) => s.toast);
   const loading = useStore((s) => s.loading);
+  const missing = useStore((s) => (s.active ? s.tabs.find((t) => t.id === s.active)?.missing : false));
   const [dragging, setDragging] = useState(false);
   const [phonePanel, setPhonePanel] = useState(false);
   useAiStatus();
 
-  useEffect(() => { void restore(); }, []);
+  useEffect(() => { void restoreWorkspace(); }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -62,6 +64,8 @@ export default function Home() {
       <TopBar />
       {!restored ? (
         <div className="flex-1" />
+      ) : !ds && missing ? (
+        <MissingTable />
       ) : !ds ? (
         <Welcome />
       ) : (
@@ -69,6 +73,7 @@ export default function Home() {
           <aside className="hidden w-56 shrink-0 border-r border-rule bg-paper xl:block"><FlowPanel /></aside>
           <aside className="hidden w-12 shrink-0 border-r border-rule bg-paper md:block xl:hidden"><FlowPanel collapsed /></aside>
           <main className="flex min-w-0 flex-1 flex-col bg-paper">
+            <RereadBar />
             <div className="flex h-9 shrink-0 items-end gap-0 border-b border-rule px-3" role="tablist" aria-label="보기">
               <Tab on={view === "sheet"} onClick={() => setState({ view: "sheet" })} icon={<Table size={15} />} label="시트" k="1" />
               <Tab on={view === "chart"} onClick={() => setState({ view: "chart" })} icon={<ChartLineUp size={15} />} label="그래프" k="2" />
@@ -141,7 +146,7 @@ function Welcome() {
             onClick={() => document.getElementById("file-input")?.click()}
           >
             <span className="flex items-center gap-2 text-base font-[650]"><FileArrowUp size={22} />파일 고르기 또는 여기에 놓기</span>
-            <span className="text-pencil">엑셀(.xlsx, .xls)과 CSV를 읽어요. 여러 파일을 한꺼번에 놓으면 같은 양식으로 그려요.</span>
+            <span className="text-pencil">엑셀(.xlsx, .xls)과 CSV를 읽어요. 여러 파일을 놓으면 탭으로 각각 열거나, 같은 양식으로 한꺼번에 그려요.</span>
             <span className="text-xs text-pencil">엑셀에서 표를 복사해 Ctrl+V로 붙여 넣어도 돼요.</span>
           </button>
           <button className="btn mt-3" onClick={() => { const s = sampleWorkbook(); void openBuffer(s.buf, s.name); }}>
@@ -180,6 +185,43 @@ function Welcome() {
             </div>
           )}
         </section>
+      </div>
+    </div>
+  );
+}
+
+/** The same file name was dropped again with different content. */
+function RereadBar() {
+  const id = useStore((s) => s.reread);
+  const name = useStore((s) => s.tabs.find((t) => t.id === s.reread)?.name);
+  if (!id || !name) return null;
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-rule bg-hx/40 px-3 py-1.5" role="status">
+      <span className="min-w-0 flex-1 [word-break:keep-all]">「{name}」 내용이 바뀐 파일을 놓았어요. 새 내용으로 다시 읽을까요?</span>
+      <button className="btn btn-primary" onClick={() => void rereadActive()}>새 내용으로 다시 읽기</button>
+      <button className="btn" onClick={() => void rereadActive(true)}>새 탭으로 따로 열기</button>
+      <button className="btn btn-quiet" onClick={dismissReread}>그대로 두기</button>
+    </div>
+  );
+}
+
+/** A tab whose table could not be kept (storage was full): its flow waits for the file. */
+function MissingTable() {
+  const tab = useStore((s) => s.tabs.find((t) => t.id === s.active));
+  const steps = useStore((s) => Object.keys(s.nodes).length);
+  if (!tab) return null;
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-paper px-6">
+      <div className="max-w-[440px] py-10">
+        <h1 className="mb-2 text-lg font-[700] tracking-[-0.02em] [word-break:keep-all]">「{tab.name}」 파일을 한 번 더 놓아 주세요</h1>
+        <p className="mb-6 leading-[1.75] text-pencil [word-break:keep-all]">
+          저장 공간이 모자라 이 파일의 원본 표는 남기지 못했어요.
+          {steps > 1 ? ` 작업 흐름 ${steps - 1}단계는 남아 있어서, 같은 이름의 파일을 놓으면 그대로 이어져요.` : " 같은 이름의 파일을 놓으면 다시 열려요."}
+        </p>
+        <div className="flex gap-2">
+          <button className="btn btn-primary" onClick={() => document.getElementById("file-input")?.click()}>파일 고르기</button>
+          <button className="btn" onClick={() => void closeTab(tab.id)}>이 탭 닫기</button>
+        </div>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ export function Logo() {
   return (
     <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
       <LogoMark size={22} />
-      <span className="text-[15px] font-[650] tracking-[-0.02em]">그래프공방</span>
+      <span className="hidden text-[15px] font-[650] tracking-[-0.02em] sm:inline">그래프공방</span>
     </span>
   );
 }

@@ -19,8 +19,14 @@ const unchanged = (node: string | null, doc: Doc | null) => getState().current =
 class Stale extends Error {}
 const STALE_MSG = "AI가 답하는 동안 그래프가 바뀌어서 그 답은 쓰지 않았어요. 다시 요청해 주세요.";
 
-function step(steps: string[], i: number, note?: string) { setState({ job: { steps, step: i, note, started: getState().job?.started ?? Date.now() } }); }
-function endJob(error?: string) {
+/** Every stop (취소, another tab, another file) moves the epoch; a flow from an older epoch may not touch the screen again. */
+let epoch = 0;
+function step(ep: number, steps: string[], i: number, note?: string) {
+  if (ep !== epoch) throw new AiError("cancelled", "");
+  setState({ job: { steps, step: i, note, started: getState().job?.started ?? Date.now() } });
+}
+function endJob(ep: number, error?: string) {
+  if (ep !== epoch) return;
   if (error) { setState({ job: null }); toast(error, "error"); }
   else setState({ job: null });
 }
@@ -30,18 +36,26 @@ const message = (e: unknown) => {
   return "AI 답을 처리하다 문제가 생겼어요. 다시 시도해 주세요.";
 };
 
-export function cancel() { cancelAi(); setState({ job: null }); toast("요청을 멈췄어요. 이전 그래프 그대로예요."); }
+export function cancel() { epoch++; cancelAi(); setState({ job: null }); toast("요청을 멈췄어요. 이전 그래프 그대로예요."); }
+/** Stops a running AI job when the user moves to another file. Returns whether one was running. */
+export function stopAi(note?: string) {
+  if (!getState().job) return false;
+  epoch++; cancelAi(); setState({ job: null });
+  if (note) toast(note);
+  return true;
+}
 
 /** ② only when the rule-based pick is unsure. */
 export async function maybePickXY() {
+  const ep = epoch;
   const s = getState();
   if (!s.ds || s.ds.confidence === "high" || !aiOn()) return;
   const steps = ["표 확인"];
-  step(steps, 0);
+  step(ep, steps, 0);
   const node = s.current, before = currentDoc();
   try {
     const r = await aiPickXY(base(), s.ds);
-    if (getState().ds !== s.ds || !unchanged(node, before)) { endJob(); return; } // the user already chose or opened another file
+    if (getState().ds !== s.ds || !unchanged(node, before)) { endJob(ep); return; } // the user already chose or opened another file
     const ds = getState().ds!;
     const spec = defaultSpec(ds);
     const col = (k: string | null) => ds.columns.find((c) => c.key === k);
@@ -52,42 +66,44 @@ export async function maybePickXY() {
       title: `${x?.name ?? "행"}에 따른 ${ys.map((c) => c.name).join(", ")}` };
     amend((d) => ({ ...d, spec: next }));
     setState({ notice: "AI가 고른 범위예요. 맞는지 확인해 주세요.", needsConfirm: ds.confidence === "low" });
-    endJob();
+    endJob(ep);
   } catch (e) {
-    endJob(e instanceof AiError && e.kind === "cancelled" ? undefined : message(e));
+    endJob(ep, e instanceof AiError && e.kind === "cancelled" ? undefined : message(e));
   }
 }
 
 /** ③ a sentence typed in the bottom bar or in the selection's 의견 box. */
 export async function runRequest(request: string, thinking: Thinking = "low") {
+  const ep = epoch;
   const s = getState();
   const doc = currentDoc();
   if (!s.ds || !doc || !s.current) return;
   if (!aiOn()) { toast("내 PC AI에 연결되지 않았어요. AI 없이 직접 고르거나, 연결 방법을 확인해 주세요.", "error"); return; }
   const steps = ["기획", "그리기", "점검", "설명"];
-  step(steps, 0);
+  step(ep, steps, 0);
   const cd = buildChartData(s.ds, doc);
   const facts = computeFacts(cd);
   const sel = s.sel.points;
   try {
     const r = await aiPlan({
       base: base(), ds: s.ds, doc, nodes: s.nodes, current: s.current, request, thinking,
-      selection: selectionFragment(sel, cd, s.ds), facts, onProgress: (m) => step(steps, 0, m),
+      selection: selectionFragment(sel, cd, s.ds), facts, onProgress: (m) => step(ep, steps, 0, m),
     });
     const plan = r.value;
-    if (!unchanged(s.current, doc)) { endJob(STALE_MSG); return; }
+    if (!unchanged(s.current, doc)) { endJob(ep, STALE_MSG); return; }
     if (r.shrunk) toast("데이터가 커서 일부만 AI에게 보여 줬어요. 결과가 이상하면 열을 직접 골라 주세요.");
+    if (ep !== epoch) return;
     if (plan.intent === "answer") {
       setState({ proposal: { doc, changes: [], label: request, answer: plan.answer }, job: null });
       return;
     }
-    step(steps, 1);
+    step(ep, steps, 1);
     const next = applyPlan(doc, plan, sel, uid, s.ds);
     const changes = plan.summary.length ? plan.summary : ["그래프 설정 변경"];
     setState({ proposal: { doc: next, changes, label: shortLabel(request), answer: plan.answer || undefined }, job: null });
   } catch (e) {
     if (e instanceof AiError && e.kind === "cancelled") return;
-    endJob(message(e));
+    endJob(ep, message(e));
   }
 }
 
@@ -101,6 +117,7 @@ export async function applyProposal() {
 
 /** ⑤ then ⑥⑦, run after a structural change once the new chart is on screen. */
 export async function afterChange(review: boolean) {
+  const ep = epoch;
   const s = getState();
   if (!aiOn() || !s.ds) return;
   const steps = ["기획", "그리기", "점검", "설명"];
@@ -108,7 +125,7 @@ export async function afterChange(review: boolean) {
   try {
     if (review && s.settings.reviewPasses > 0 && s.ai.vision && chartSvg) {
       for (let pass = 0; pass < s.settings.reviewPasses; pass++) {
-        step(steps, 2, s.settings.reviewPasses > 1 ? `${pass + 1}/${s.settings.reviewPasses}회` : undefined);
+        step(ep, steps, 2, s.settings.reviewPasses > 1 ? `${pass + 1}/${s.settings.reviewPasses}회` : undefined);
         const doc = currentDoc()!;
         const lint = codeLint(buildChartData(s.ds, doc), doc.spec);
         const img = await svgToDataUrl(chartSvg);
@@ -128,19 +145,19 @@ export async function afterChange(review: boolean) {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       }
     }
-    if (s.settings.autoDescribe) await describe(steps);
-    endJob();
+    if (s.settings.autoDescribe) await describe(steps, ep);
+    endJob(ep);
   } catch (e) {
     if (e instanceof AiError && e.kind === "cancelled") return;
-    endJob(e instanceof Stale ? STALE_MSG : message(e));
+    endJob(ep, e instanceof Stale ? STALE_MSG : message(e));
   }
 }
 
-export async function describe(steps = ["설명"]) {
+export async function describe(steps = ["설명"], ep = epoch) {
   const s = getState();
   const doc = currentDoc();
   if (!s.ds || !doc) return;
-  step(steps, steps.indexOf("설명"));
+  step(ep, steps, steps.indexOf("설명"));
   const node = s.current;
   const view = viewOf(s.ds, doc);
   const facts = computeFacts(buildChartData(s.ds, doc));
@@ -148,7 +165,7 @@ export async function describe(steps = ["설명"]) {
   let template = r.value.sentences.join(" ");
   let polished = false;
   if (getState().settings.polish) {
-    step(steps, steps.indexOf("설명"), "문장 다듬는 중");
+    step(ep, steps, steps.indexOf("설명"), "문장 다듬는 중");
     // polishing is optional: if it fails, the checked draft stays
     const p = await aiPolish(base(), template, view.columns.map((c) => c.name)).catch((e) => { if (e instanceof AiError && e.kind === "cancelled") throw e; return null; });
     if (p && !p.kept) { template = p.text; polished = true; }
@@ -158,8 +175,9 @@ export async function describe(steps = ["설명"]) {
 }
 
 export async function describeNow() {
+  const ep = epoch;
   if (!aiOn()) { toast("내 PC AI에 연결되지 않았어요.", "error"); return; }
-  try { await describe(); endJob(); } catch (e) { if (!(e instanceof AiError && e.kind === "cancelled")) endJob(e instanceof Stale ? STALE_MSG : message(e)); }
+  try { await describe(undefined, ep); endJob(ep); } catch (e) { if (!(e instanceof AiError && e.kind === "cancelled")) endJob(ep, e instanceof Stale ? STALE_MSG : message(e)); }
 }
 
 const shortLabel = (s: string) => (s.length > 18 ? s.slice(0, 17) + "…" : s);

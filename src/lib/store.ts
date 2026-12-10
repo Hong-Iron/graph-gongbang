@@ -1,7 +1,6 @@
 import type { Op } from "./ops";
 import { useSyncExternalStore } from "react";
 import { guessXY, isMonotonicByGroup } from "./parse";
-import { idbGet, idbSet } from "./idb";
 import type { AiStatus } from "./ai";
 import type { ChartSpec, Dataset, Doc, FlowNode, PointRef } from "./types";
 
@@ -13,7 +12,17 @@ export interface Template {
 }
 export interface Settings { aiBase: string; polish: boolean; reviewPasses: 0 | 1 | 2; autoDescribe: boolean }
 
+/** One open file. Its table and flow are saved apart from the others. */
+export interface TabMeta {
+  id: string; name: string; size: number; sheet?: string;
+  missing?: boolean;   // the table was not kept (storage full): the flow is, the file must be dropped again
+  viewedAt: number;
+}
+
 export interface State {
+  tabs: TabMeta[];
+  active: string | null;
+  reread: string | null;          // tab id: a changed file with the same name was dropped, offer to read it again
   ds: Dataset | null;
   nodes: Record<string, FlowNode>;
   current: string | null;
@@ -40,12 +49,16 @@ export interface Job { steps: string[]; step: number; note?: string; error?: str
 const emptySel: Selection = { points: [], annotation: null, series: null, memo: null };
 
 let state: State = {
+  tabs: [], active: null, reread: null,
   ds: null, nodes: {}, current: null, redo: [], sel: emptySel, proposal: null, view: "sheet",
   templates: [], settings: { aiBase: "", polish: true, reviewPasses: 1, autoDescribe: true }, toast: null, restored: false,
   job: null, loading: null, notice: null, needsConfirm: false, ai: { state: "checking" }, hoverRow: null, panel: null, batch: null,
 };
 const subs = new Set<() => void>();
-const emit = () => { subs.forEach((f) => f()); scheduleSave(); };
+let afterEmit: (() => void) | null = null;
+/** The tab module saves after every change (debounced there). */
+export const onEmit = (f: () => void) => { afterEmit = f; };
+const emit = () => { subs.forEach((f) => f()); afterEmit?.(); };
 
 export const getState = () => state;
 export function setState(patch: Partial<State> | ((s: State) => Partial<State>)) {
@@ -130,22 +143,4 @@ export function toast(text: string, tone: "ok" | "error" = "ok") {
   setTimeout(() => { if (state.toast?.at === at) setState({ toast: null }); }, 4000);
 }
 
-// ---------- autosave ----------
-let saveTimer: number | undefined;
-function scheduleSave() {
-  if (!state.restored) return;
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    const { ds, nodes, current, templates, settings, view } = state;
-    idbSet("workspace", { ds, nodes, current, templates, settings, view }).catch(() => {});
-  }, 400);
-}
-
-export async function restore() {
-  try {
-    const saved = await idbGet<Partial<State>>("workspace");
-    if (saved) state = { ...state, ...saved, settings: { ...state.settings, ...saved.settings } };
-  } catch { /* first run or private mode */ }
-  state = { ...state, restored: true };
-  emit();
-}
+export const emptySelection = emptySel;

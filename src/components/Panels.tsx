@@ -5,6 +5,7 @@ import { buildChartData, effectiveRows, fmtDate } from "../lib/chartdata";
 import { computeFacts, fillFacts } from "../lib/facts";
 import { viewOf } from "../lib/ops";
 import { datasetFromBuffer, openFiles } from "../lib/files";
+import { MAX_TABS } from "../lib/tabs";
 import { baseName, download, svgString, svgToPng, toPptx } from "../lib/export";
 import { commit, defaultSpec, emptyDoc, goTo, setState, toast, useStore, type Settings } from "../lib/store";
 import { matchTemplate, opsFromTemplate, removeTemplate, saveTemplate, specFromTemplate } from "../lib/templates";
@@ -18,7 +19,7 @@ export function Panels() {
   const close = () => setState({ panel: null });
   const body = panel === "export" ? <ExportPanel /> : panel === "template" ? <TemplatePanel /> : panel === "diagnostics" ? <DiagnosticsPanel />
     : panel === "batch" ? <BatchPanel /> : panel === "compare" ? <ComparePanel /> : null;
-  const title = { export: "내보내기", template: "양식", diagnostics: "진단과 설정", batch: "여러 파일 한꺼번에", compare: "나란히 비교", palette: "", help: "" }[panel];
+  const title = { export: "내보내기", template: "양식", diagnostics: "진단과 설정", batch: "여러 파일 열기", compare: "나란히 비교", palette: "", help: "" }[panel];
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center bg-ink/25 pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div role="dialog" aria-modal="true" aria-label={title} className={`flex max-h-[84vh] flex-col rounded-pop bg-paper shadow-pop ${panel === "compare" ? "w-[min(1200px,94vw)]" : "w-[min(760px,94vw)]"}`}>
@@ -230,6 +231,7 @@ interface BatchItem { file: File; status: "wait" | "ok" | "fail"; note?: string;
 function BatchPanel() {
   const files = useStore((s) => s.batch) ?? [];
   const templates = useStore((s) => s.templates);
+  const slots = useStore((s) => MAX_TABS - s.tabs.length);
   const [tid, setTid] = useState<string>(templates[0]?.id ?? "");
   const [items, setItems] = useState<BatchItem[]>(() => files.map((file) => ({ file, status: "wait" })));
   const [cur, setCur] = useState<{ ds: Dataset; doc: Doc } | null>(null);
@@ -248,7 +250,7 @@ function BatchPanel() {
         setCur({ ds, doc: { ...emptyDoc(spec), ops: t ? opsFromTemplate(t, ds) : [] } });
         await waitFrame();
         const png = await svgToPng(svgRef.current!, 2);
-        out.push({ ...it, status: "ok", ds, png });
+        out.push({ ...it, status: "ok", png });
       } catch (e) {
         out.push({ ...it, status: "fail", note: e instanceof Error ? e.message : "읽지 못했어요" });
       }
@@ -266,6 +268,19 @@ function BatchPanel() {
 
   return (
     <div className="space-y-4">
+      <section className="rounded-ctl border border-rule p-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-[650]">각각 탭으로 열기</p>
+            <p className="text-xs leading-[1.6] text-pencil [word-break:keep-all]">
+              파일마다 탭이 생겨서 하나씩 다듬어요. 놓은 순서대로 열고, 마지막 파일이 화면에 와요.
+              {slots < files.length ? ` 지금은 ${slots}개만 더 열 수 있어요(최대 ${MAX_TABS}개).` : ""}
+            </p>
+          </div>
+          <button className="btn btn-primary" disabled={running || slots === 0} onClick={() => { setState({ panel: null, batch: null }); openFiles(files, { each: true }); }}>탭으로 열기</button>
+        </div>
+      </section>
+      <h3 className="pt-1 font-[650]">같은 양식으로 한꺼번에 그리기</h3>
       <p className="text-pencil">파일 {files.length}개를 같은 모양으로 그려서 그림으로 묶어 드려요. 원본 파일은 바뀌지 않아요.</p>
       <label className="flex items-center gap-2">
         양식
@@ -275,17 +290,16 @@ function BatchPanel() {
         </select>
       </label>
       <ul className="divide-y divide-rule rounded-ctl border border-rule">
-        {items.map((it) => (
-          <li key={it.file.name} className="flex items-center justify-between gap-3 px-3 py-1.5">
+        {items.map((it, i) => (
+          <li key={`${i}-${it.file.name}`} className="flex items-center justify-between gap-3 px-3 py-1.5">
             <span className="truncate">{it.file.name}</span>
             <span className={`shrink-0 text-xs ${it.status === "fail" ? "text-red" : "text-pencil"}`}>{it.status === "ok" ? "완료" : it.status === "fail" ? it.note : running ? "기다리는 중" : ""}</span>
           </li>
         ))}
       </ul>
       <div className="flex gap-2">
-        <button className="btn btn-primary" disabled={running} onClick={() => void run()}>{running ? <><Spinner />그리는 중 {done}/{items.length}</> : "한꺼번에 그리기"}</button>
+        <button className="btn" disabled={running} onClick={() => void run()}>{running ? <><Spinner />그리는 중 {done}/{items.length}</> : "한꺼번에 그리기"}</button>
         <button className="btn" disabled={!done || running} onClick={() => void zip()}>그림 {done}개 묶어 내려받기</button>
-        <button className="btn ml-auto" disabled={running || !files[0]} onClick={() => { setState({ panel: null, batch: null }); void openFiles([files[0]]); }}>첫 파일만 열기</button>
       </div>
       {cur && (
         <div className="pointer-events-none fixed -left-[9999px] top-0" aria-hidden>
