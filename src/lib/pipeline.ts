@@ -19,7 +19,7 @@ const unchanged = (node: string | null, doc: Doc | null) => getState().current =
 class Stale extends Error {}
 const STALE_MSG = "AI가 답하는 동안 그래프가 바뀌어서 그 답은 쓰지 않았어요. 다시 요청해 주세요.";
 
-function step(steps: string[], i: number, note?: string) { setState({ job: { steps, step: i, note } }); }
+function step(steps: string[], i: number, note?: string) { setState({ job: { steps, step: i, note, started: getState().job?.started ?? Date.now() } }); }
 function endJob(error?: string) {
   if (error) { setState({ job: null }); toast(error, "error"); }
   else setState({ job: null });

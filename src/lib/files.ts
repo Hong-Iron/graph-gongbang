@@ -49,8 +49,10 @@ let lastBuffer: { buf: ArrayBuffer; name: string } | null = null;
 export const getLastBuffer = () => lastBuffer;
 
 export async function openBuffer(buf: ArrayBuffer, name: string, sheet?: string) {
+  setState({ loading: `${name}${sheet ? ` · ${sheet}` : ""} 읽는 중` });
   try {
     const ds = await datasetFromBuffer(buf, name, sheet);
+    setState({ loading: null });
     lastBuffer = { buf, name };
     const t = matchTemplate(ds);
     if (t) {
@@ -64,6 +66,7 @@ export async function openBuffer(buf: ArrayBuffer, name: string, sheet?: string)
     if (ds.rows.length > 200_000) toast("큰 파일이라 그래프는 점을 줄여서 그려요.");
     void maybePickXY();
   } catch (e) {
+    setState({ loading: null });
     toast(e instanceof ReadError ? e.message : "파일을 읽지 못했어요. 엑셀이나 CSV인지 확인해 주세요.", "error");
   }
 }

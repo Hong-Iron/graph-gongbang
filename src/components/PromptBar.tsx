@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cancel, runRequest } from "../lib/pipeline";
 import { useStore } from "../lib/store";
+import { Spinner } from "./Spinner";
 
 export function PromptBar() {
   const ds = useStore((s) => s.ds)!;
@@ -27,7 +28,8 @@ export function PromptBar() {
   return (
     <div className="shrink-0 border-t border-rule bg-paper px-3 py-2">
       {job ? (
-        <div className="flex h-8 items-center gap-3" role="status" aria-live="polite">
+        <div className="flex h-8 items-center gap-3" role="status" aria-live="polite" aria-busy="true">
+          <Spinner />
           <ol className="flex items-center gap-1">
             {job.steps.map((s, i) => (
               <li key={s} className={`flex items-center gap-1 rounded-ctl px-2 py-0.5 text-xs ${i < job.step ? "text-pencil" : i === job.step ? "bg-action-wash font-[650] text-action-ink" : "text-pencil/60"}`}>
@@ -35,7 +37,8 @@ export function PromptBar() {
               </li>
             ))}
           </ol>
-          {job.note && <span className="text-xs text-pencil">{job.note}</span>}
+          {job.note && <span className="truncate text-xs text-pencil">{job.note}</span>}
+          {job.started && <Elapsed since={job.started} />}
           <button className="btn ml-auto" onClick={cancel}>취소 <span className="text-pencil">Esc</span></button>
         </div>
       ) : (
@@ -60,4 +63,13 @@ export function PromptBar() {
       )}
     </div>
   );
+}
+
+/** Seconds since the AI started; a local model can take a minute, so the wait is visible. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const s = Math.max(0, Math.floor((now - since) / 1000));
+  if (s < 2) return null;
+  return <span className="num shrink-0 text-xs text-pencil" aria-hidden>{s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`}</span>;
 }

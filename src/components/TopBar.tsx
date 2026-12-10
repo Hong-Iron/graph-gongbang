@@ -4,6 +4,7 @@ import { checkStatus } from "../lib/ai";
 import { ACCEPT, getLastBuffer, openBuffer, openFiles } from "../lib/files";
 import { getState, setState, useStore } from "../lib/store";
 import { Logo } from "./Logo";
+import { Spinner } from "./Spinner";
 
 export function useAiStatus() {
   const base = useStore((s) => s.settings.aiBase);
@@ -44,7 +45,9 @@ export function AiBadge() {
   return (
     <div className="relative" ref={box}>
       <button className="btn btn-quiet whitespace-nowrap" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span aria-hidden className={`inline-block size-2 rounded-full ${ai.state === "ok" ? "bg-[#2E8B57]" : ai.state === "loading" ? "bg-hx" : "bg-rule"}`} />
+        {ai.state === "checking" || ai.state === "loading"
+          ? <Spinner size={11} />
+          : <span aria-hidden className={`inline-block size-2 rounded-full ${ai.state === "ok" ? "bg-[#2E8B57]" : "bg-rule"}`} />}
         <span className="sr-only md:not-sr-only">{ai.dev && ai.state === "ok" ? "개발용 AI 연결됨" : label}</span>
       </button>
       {open && (

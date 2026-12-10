@@ -5,6 +5,7 @@ import { FlowPanel } from "../components/FlowPanel";
 import { LogoMark } from "../components/Logo";
 import { Panels } from "../components/Panels";
 import { PromptBar } from "../components/PromptBar";
+import { Spinner } from "../components/Spinner";
 import { SettingsPanel } from "../components/SettingsPanel";
 import { SheetView } from "../components/SheetView";
 import { TopBar, useAiStatus } from "../components/TopBar";
@@ -18,6 +19,7 @@ export default function Home() {
   const ds = useStore((s) => s.ds);
   const view = useStore((s) => s.view);
   const toast = useStore((s) => s.toast);
+  const loading = useStore((s) => s.loading);
   const [dragging, setDragging] = useState(false);
   const [phonePanel, setPhonePanel] = useState(false);
   useAiStatus();
@@ -94,6 +96,11 @@ export default function Home() {
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-ink/20">
           <p className="rounded-pop bg-paper px-6 py-4 text-base font-[650] shadow-pop">놓으면 열어요. 원본 파일은 바뀌지 않아요.</p>
+        </div>
+      )}
+      {loading && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/20" role="status" aria-live="polite" aria-busy="true">
+          <p className="flex items-center gap-3 rounded-pop bg-paper px-6 py-4 text-base font-[650] shadow-pop"><Spinner size={18} />{loading}</p>
         </div>
       )}
       {toast && (

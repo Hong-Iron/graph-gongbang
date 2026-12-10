@@ -10,6 +10,7 @@ import { commit, defaultSpec, emptyDoc, goTo, setState, toast, useStore, type Se
 import { matchTemplate, opsFromTemplate, removeTemplate, saveTemplate, specFromTemplate } from "../lib/templates";
 import type { Dataset, Doc } from "../lib/types";
 import { Chart } from "./Chart";
+import { Spinner } from "./Spinner";
 
 export function Panels() {
   const panel = useStore((s) => s.panel);
@@ -42,7 +43,7 @@ function ExportPanel() {
   const doc = useStore((s) => (s.current ? s.nodes[s.current]?.doc : null)) as Doc;
   const [size, setSize] = useState<(typeof SIZES)[number]["id"]>("report");
   const [withText, setWithText] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | false>(false);
   const svgRef = useRef<SVGSVGElement>(null);
   const s = SIZES.find((x) => x.id === size)!;
   const name = baseName(ds.fileName);
@@ -51,7 +52,7 @@ function ExportPanel() {
 
   const run = async (kind: "png" | "svg" | "pptx" | "csv" | "copy") => {
     if (!svgRef.current) return;
-    setBusy(true);
+    setBusy(kind);
     try {
       if (kind === "png") download(await svgToPng(svgRef.current, 2), `${name}_그래프.png`);
       if (kind === "svg") download(new Blob([svgString(svgRef.current)], { type: "image/svg+xml" }), `${name}_그래프.svg`);
@@ -93,11 +94,11 @@ function ExportPanel() {
           설명 문장 함께 넣기 (PPT)
         </label>
         <div className="flex flex-col gap-1.5">
-          <button className="btn btn-primary justify-center" disabled={busy} onClick={() => void run("png")}>그림(PNG) 내려받기</button>
-          <button className="btn justify-center" disabled={busy} onClick={() => void run("copy")}>그림 복사</button>
-          <button className="btn justify-center" disabled={busy} onClick={() => void run("pptx")}>파워포인트 (고칠 수 있는 차트)</button>
-          <button className="btn justify-center" disabled={busy} onClick={() => void run("svg")}>SVG (벡터)</button>
-          <button className="btn justify-center" disabled={busy} onClick={() => void run("csv")}>정리한 표 (CSV)</button>
+          <button className="btn btn-primary justify-center" disabled={!!busy} onClick={() => void run("png")}>{busy === "png" ? <><Spinner />만드는 중</> : "그림(PNG) 내려받기"}</button>
+          <button className="btn justify-center" disabled={!!busy} onClick={() => void run("copy")}>{busy === "copy" ? <><Spinner />만드는 중</> : "그림 복사"}</button>
+          <button className="btn justify-center" disabled={!!busy} onClick={() => void run("pptx")}>{busy === "pptx" ? <><Spinner />만드는 중</> : "파워포인트 (고칠 수 있는 차트)"}</button>
+          <button className="btn justify-center" disabled={!!busy} onClick={() => void run("svg")}>{busy === "svg" ? <><Spinner />만드는 중</> : "SVG (벡터)"}</button>
+          <button className="btn justify-center" disabled={!!busy} onClick={() => void run("csv")}>{busy === "csv" ? <><Spinner />만드는 중</> : "정리한 표 (CSV)"}</button>
         </div>
         <p className="text-xs text-pencil">정리한 표에는 앱에서 고친 값과 제외 표시가 들어가요. 원본 파일은 바뀌지 않아요.</p>
       </div>
@@ -201,7 +202,7 @@ function DiagnosticsPanel() {
           <button className="btn" onClick={() => void test()}>연결 확인</button>
           <button className="btn btn-primary" onClick={() => { set({ aiBase: base.trim() }); toast("AI 주소를 저장했어요."); }}>저장</button>
         </div>
-        {probe && <p className="mt-1.5 text-pencil" role="status">{probe}</p>}
+        {probe && <p className="mt-1.5 flex items-center gap-2 text-pencil" role="status">{probe === "확인하는 중…" && <Spinner />}{probe}</p>}
       </section>
       <section className="border-t border-rule pt-4 space-y-2">
         <h3 className="font-[650]">AI가 하는 일</h3>
@@ -282,7 +283,7 @@ function BatchPanel() {
         ))}
       </ul>
       <div className="flex gap-2">
-        <button className="btn btn-primary" disabled={running} onClick={() => void run()}>{running ? `그리는 중 ${done}/${items.length}` : "한꺼번에 그리기"}</button>
+        <button className="btn btn-primary" disabled={running} onClick={() => void run()}>{running ? <><Spinner />그리는 중 {done}/{items.length}</> : "한꺼번에 그리기"}</button>
         <button className="btn" disabled={!done || running} onClick={() => void zip()}>그림 {done}개 묶어 내려받기</button>
         <button className="btn ml-auto" disabled={running || !files[0]} onClick={() => { setState({ panel: null, batch: null }); void openFiles([files[0]]); }}>첫 파일만 열기</button>
       </div>

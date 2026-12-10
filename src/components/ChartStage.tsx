@@ -6,6 +6,7 @@ import { afterChange, applyProposal, describeNow, runRequest, setChartSvg } from
 import { amend, clearSel, commit, currentDoc, defaultSpec, getState, select, setState, toast, uid, useStore } from "../lib/store";
 import type { Annotation, ChartSpec, Dataset, Doc } from "../lib/types";
 import { Chart, setSpecText, type View } from "./Chart";
+import { Spinner } from "./Spinner";
 
 export function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -58,6 +59,7 @@ export function ChartStage() {
             }}>이 범위로 고정</button>
           </div>
         )}
+        <AiWorking />
         {!proposal && <ActionBar svg={svgRef} ds={ds} doc={doc} onZoom={setView} />}
         {proposal && <ProposalBar />}
         {edit && <InlineEdit field={edit.field} rect={edit.rect} value={doc.spec[edit.field]} onDone={() => setEdit(null)} />}
@@ -334,7 +336,9 @@ function DescriptionBlock({ ds, doc }: { ds: Dataset; doc: Doc }) {
   const describing = job?.steps[job.step] === "설명";
   return (
     <section className="shrink-0 border-t border-rule px-5 py-3" aria-label="설명">
-      {desc ? (
+      {desc && describing ? (
+        <DescribeLoading note={job?.note} rewriting />
+      ) : desc ? (
         <>
           <p className="max-w-[72ch] text-base leading-[1.7]">
             {parts.map((p, i) => {
@@ -365,7 +369,7 @@ function DescriptionBlock({ ds, doc }: { ds: Dataset; doc: Doc }) {
           </div>
         </>
       ) : describing ? (
-        <div className="space-y-2" aria-busy="true"><div className="skeleton h-4 w-3/4" /><div className="skeleton h-4 w-1/2" /></div>
+        <DescribeLoading note={job?.note} />
       ) : (
         <div className="flex items-center gap-3 text-pencil">
           <span>{ai === "ok" ? "그래프 설명이 아직 없어요." : "AI가 연결되면 그래프 설명을 써 드려요. 숫자는 코드가 원본에서 계산해요."}</span>
@@ -386,4 +390,27 @@ function cdSeriesFor(ds: Dataset, doc: Doc, row: number) {
   if (!doc.spec.color) return doc.spec.y[0];
   const r = ds.rows.find((x) => x.__row === row);
   return `${doc.spec.y[0]}|${String(r?.[doc.spec.color] ?? "(빈 칸)")}`;
+}
+
+const WORKING: Record<string, string> = { 기획: "AI가 요청을 읽고 바꿀 점을 정하는 중", 그리기: "새 그래프를 그리는 중", 점검: "AI가 그래프 그림을 점검하는 중", "표 확인": "AI가 표에서 x·y를 고르는 중" };
+
+/** A badge over the chart while an AI step that changes it is running. The description has its own. */
+function AiWorking() {
+  const job = useStore((s) => s.job);
+  const label = job ? WORKING[job.steps[job.step]] : undefined;
+  if (!label) return null;
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2 rounded-pop border border-rule bg-paper/95 px-3 py-1.5 text-sm shadow-pop" aria-hidden>
+      <Spinner />{label}{job?.note ? <span className="text-xs text-pencil">· {job.note}</span> : null}
+    </div>
+  );
+}
+
+function DescribeLoading({ note, rewriting }: { note?: string; rewriting?: boolean }) {
+  return (
+    <div aria-busy="true">
+      <p className="mb-2 flex items-center gap-2 text-pencil"><Spinner />{rewriting ? "설명을 다시 쓰는 중이에요" : "그래프 설명을 쓰는 중이에요"}{note ? ` · ${note}` : ""}</p>
+      <div className="space-y-2"><div className="skeleton shimmer h-4 w-3/4" /><div className="skeleton shimmer h-4 w-1/2" /></div>
+    </div>
+  );
 }

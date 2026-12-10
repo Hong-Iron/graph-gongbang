@@ -26,6 +26,7 @@ export interface State {
   toast: { text: string; tone: "ok" | "error"; at: number } | null;
   restored: boolean;
   job: Job | null;
+  loading: string | null;         // a file being read ("예시.xlsx 읽는 중")
   notice: string | null;          // a line above the sheet ("AI가 고른 범위예요…")
   needsConfirm: boolean;          // low-confidence pick: chart waits for the user's OK
   ai: AiStatus;
@@ -34,14 +35,14 @@ export interface State {
   batch: File[] | null;
 }
 export type Panel = null | "export" | "template" | "diagnostics" | "palette" | "help" | "batch" | "compare";
-export interface Job { steps: string[]; step: number; note?: string; error?: string }
+export interface Job { steps: string[]; step: number; note?: string; error?: string; started?: number }
 
 const emptySel: Selection = { points: [], annotation: null, series: null, memo: null };
 
 let state: State = {
   ds: null, nodes: {}, current: null, redo: [], sel: emptySel, proposal: null, view: "sheet",
   templates: [], settings: { aiBase: "", polish: true, reviewPasses: 1, autoDescribe: true }, toast: null, restored: false,
-  job: null, notice: null, needsConfirm: false, ai: { state: "checking" }, hoverRow: null, panel: null, batch: null,
+  job: null, loading: null, notice: null, needsConfirm: false, ai: { state: "checking" }, hoverRow: null, panel: null, batch: null,
 };
 const subs = new Set<() => void>();
 const emit = () => { subs.forEach((f) => f()); scheduleSave(); };
