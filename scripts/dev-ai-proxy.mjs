@@ -5,7 +5,19 @@
 //   otherwise          -> a cloud model through BAZE (key stays here, never in the browser)
 // None of this is part of the built app.
 
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+
 const CLOUD_MODEL = process.env.DEV_AI_MODEL || "gemini-3.8-flash";
+
+// The app's own key is saved to project.env after this server started: read it on every call.
+function devKey() {
+  try {
+    const m = readFileSync(`${homedir()}/.config/factchat/project.env`, "utf8").match(/^(?:export\s+)?BAZE_API_KEY=["']?([^"'\n]+)/m);
+    if (m) return m[1].trim();
+  } catch {}
+  return process.env.BAZE_API_KEY;
+}
 
 export function devAiProxy() {
   return {
@@ -23,7 +35,7 @@ export function devAiProxy() {
             res.setHeader("content-type", r.headers.get("content-type") || "application/json");
             return res.end(Buffer.from(await r.arrayBuffer()));
           }
-          const base = process.env.BAZE_API_BASE, key = process.env.BAZE_API_KEY;
+          const base = process.env.BAZE_API_BASE, key = devKey();
           if (!base || !key || process.env.DEV_AI_OFF) { res.statusCode = 404; return res.end("no ai"); }
           if (path === "/health") return json(res, 200, { status: "ok" });
           if (path === "/props") return json(res, 200, { model_alias: `개발용 클라우드 (${CLOUD_MODEL})`, dev: true, default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true } });
@@ -40,10 +52,18 @@ export function devAiProxy() {
           const r = await fetch(base.replace(/\/$/, "") + "/chat/completions", {
             method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(j),
           });
+          if (!r.ok) {
+            const txt = await r.text().catch(() => "");
+            console.warn(`[dev-ai-proxy] cloud ${r.status}: ${txt.slice(0, 200)}`);
+            // 401/403: the temporary key ended; tell the screen in words, not a code
+            const msg = r.status === 401 || r.status === 403 ? "dev-key" : txt.slice(0, 300);
+            return json(res, r.status === 401 || r.status === 403 ? 401 : r.status, { error: { message: msg } });
+          }
           res.statusCode = r.status;
           res.setHeader("content-type", "application/json");
           res.end(Buffer.from(await r.arrayBuffer()));
-        } catch {
+        } catch (e) {
+          console.warn("[dev-ai-proxy] failed:", e?.message ?? e);
           json(res, 502, { error: "dev proxy failed" });
         }
       });

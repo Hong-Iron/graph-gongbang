@@ -152,7 +152,10 @@ export function callJson<T>(o: CallOpts<T>): Promise<CallResult<T>> {
         if (/context|exceed|too long|n_ctx/i.test(txt) && !contextRetry && level + 1 < o.levels) {
           contextRetry = true; level++; prompt = o.build(level); o.onProgress?.("입력을 줄여서 다시 보내는 중"); continue;
         }
-        throw new AiError(/context|exceed/i.test(txt) ? "context" : "http", "AI 요청을 완료하지 못했어요. 다시 시도해 주세요.");
+        if (/dev-key/.test(txt)) throw new AiError("http", "미리보기용 AI 연결이 끊겼어요. 앱 전용 AI 키를 만들면 다시 돼요. (내 PC에 설치한 앱과는 상관없어요)");
+        if (r.status === 401 || r.status === 403) throw new AiError("http", `AI가 요청을 거절했어요 (오류 ${r.status}). 진단과 설정에서 AI 주소를 확인해 주세요.`);
+        if (/context|exceed/i.test(txt)) throw new AiError("context", "AI에 보낼 내용이 너무 길어요. 열이나 행을 줄여서 다시 해 주세요.");
+        throw new AiError("http", `AI 요청을 완료하지 못했어요 (오류 ${r.status}). 다시 시도해 주세요.`);
       }
       const j = await r.json();
       const ch = j.choices?.[0];

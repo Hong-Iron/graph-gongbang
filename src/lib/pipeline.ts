@@ -24,7 +24,11 @@ function endJob(error?: string) {
   if (error) { setState({ job: null }); toast(error, "error"); }
   else setState({ job: null });
 }
-const message = (e: unknown) => (e instanceof AiError ? e.message : "AI 요청을 완료하지 못했어요. 다시 시도해 주세요.");
+const message = (e: unknown) => {
+  if (e instanceof AiError) return e.message;
+  console.error("[그래프공방] AI 단계 실패", e);
+  return "AI 답을 처리하다 문제가 생겼어요. 다시 시도해 주세요.";
+};
 
 export function cancel() { cancelAi(); setState({ job: null }); toast("요청을 멈췄어요. 이전 그래프 그대로예요."); }
 

@@ -4,7 +4,7 @@
 
 - 친구(실험·측정 데이터를 엑셀로 정리하는 사람)를 위한 Windows용 그래프 프로그램. 승인된 설계도는 `.baze/plan.md`(사본: `.baze-files/outputs/그래프공방_설계도.md`).
 - 완성본은 서버 없이 사용자 PC에서 돈다: `llama-server`가 Qwen4-35B-A3B UD-IQ4_XS를 띄우고 `--path`로 빌드된 화면(`dist`)도 함께 준다. BAZE 호스팅에 올리지 않는다.
-- 미리보기에서는 `scripts/dev-ai-proxy.mjs`가 같은 경로로 클라우드 모델을 대신 연결한다(개발용, 앱 키 불필요).
+- 미리보기에서는 `scripts/dev-ai-proxy.mjs`가 같은 경로로 클라우드 모델을 대신 연결한다(개발용). 작업 중 임시 키는 턴이 끝나면 거절되므로 앱 전용 키(project.env의 BAZE_API_KEY)를 요청마다 다시 읽는다. 거절되면 화면에 「미리보기용 AI 연결이 끊겼어요」.
 - 화면은 한 페이지(`src/pages/Home.tsx`): 왼쪽 작업 흐름, 가운데 시트/그래프 탭과 말로 요청하기, 오른쪽 열·데이터 가공·모양·축·AI가 바꾼 것. 대화상자: 내보내기, 양식, 진단과 설정, 여러 파일, 나란히 비교.
 - 저장: 원본 파일은 저장하지 않는다. 작업 흐름·양식·설정은 브라우저 IndexedDB(`src/lib/idb.ts`)에만.
 - 데이터 가공은 고정 명령(`src/lib/ops.ts`: filter, range, sort, group, derive, pivot)만. AI도 이 JSON만 낸다. 새 열 계산은 전용 계산기(허용 함수만).
