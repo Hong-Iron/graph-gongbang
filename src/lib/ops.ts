@@ -7,7 +7,7 @@ export type Op =
   | { id: string; kind: "range"; col: string; min: number | null; max: number | null }
   | { id: string; kind: "sort"; col: string; desc: boolean }
   | { id: string; kind: "group"; by: string[]; agg: Exclude<Agg, "none">; cols: string[] }
-  | { id: string; kind: "derive"; name: string; expr: string; unit?: string }
+  | { id: string; kind: "derive"; name: string; expr: string; unit?: string; by?: string | null }
   | { id: string; kind: "pivot"; index: string; columns: string; values: string; agg: Exclude<Agg, "none"> };
 
 export const AGG_KO: Record<Exclude<Agg, "none">, string> = { mean: "평균", sum: "합계", count: "개수", max: "최댓값", min: "최솟값" };
@@ -24,7 +24,7 @@ export function describeOp(op: Op, cols: Column[]): string {
     case "range": return `${n(op.col)} ${op.min ?? ""}~${op.max ?? ""}만`;
     case "sort": return `${n(op.col)} ${op.desc ? "큰 순" : "작은 순"} 정렬`;
     case "group": return `${op.by.map(n).join("·")}별 ${op.cols.map(n).join("·")} ${AGG_KO[op.agg]}`;
-    case "derive": return `새 열 ${op.name} = ${op.expr}`;
+    case "derive": return `새 열 ${op.name} = ${readableExpr(op.expr)}${op.by ? ` (${n(op.by)}별로)` : ""}`;
     case "pivot": return `${n(op.columns)}마다 열로 펼치기 (${n(op.values)} ${AGG_KO[op.agg]})`;
   }
 }
@@ -87,7 +87,8 @@ export function runOps(columns: Column[], rows: Row[], ops: Op[]): { columns: Co
         break;
       }
       case "derive": {
-        const f = compile(op.expr, cols);
+        if (op.by) need(op.by);
+        const f = compile(op.expr, cols, { rows: rs, by: op.by ?? null });
         const key = deriveKey(op.name);
         rs = rs.map((r) => ({ ...r, [key]: f(r) }));
         cols = [...cols.filter((c) => c.key !== key), { key, name: op.name.trim(), letter: "", type: "number", unit: op.unit || undefined, invalid: 0 }];
@@ -170,7 +171,16 @@ function lex(src: string): Tok[] {
 
 type Node = (r: Row) => number;
 
-export function compile(expr: string, cols: Column[]): Node {
+/** Functions that look at other rows, in table order (per group when the command has 「…별로」). */
+export const WINDOW_FNS: Record<string, string> = { first: "처음 값", last: "마지막 값", prev: "이전 값", cumsum: "누적 합", groupmean: "평균", rownum: "순번" };
+export interface Ctx { rows: Row[]; by: string | null }
+
+/** The expression as a person reads it: first([용량]) → 처음 값([용량]). */
+export function readableExpr(expr: string): string {
+  return expr.replace(/\b(first|last|prev|cumsum|groupmean|rownum)\s*\(/gi, (_, f: string) => `${WINDOW_FNS[f.toLowerCase()]}(`).replace(/\*/g, "×").replace(/\//g, "÷");
+}
+
+export function compile(expr: string, cols: Column[], ctx?: Ctx): Node {
   if (expr.length > 200) throw new Error("식이 너무 길어요 (200자까지)");
   const toks = lex(expr);
   let p = 0;
@@ -189,9 +199,16 @@ export function compile(expr: string, cols: Column[]): Node {
     if (t.t === "op" && t.v === "(") { const e = add(); if (!eat(")")) throw new Error(") 가 빠졌어요"); return e; }
     if (t.t === "op" && t.v === "-") { const e = power(); return (r) => -e(r); }
     if (t.t === "id") {
+      if (peek()?.t === "op" && (peek() as Tok).v === "(" && Object.hasOwn(WINDOW_FNS, t.v.toLowerCase())) {
+        p++;
+        const kind = t.v.toLowerCase();
+        const arg: Node | null = kind === "rownum" ? null : add();
+        if (!eat(")")) throw new Error(kind === "rownum" ? "rownum()은 괄호 안을 비워요" : ") 가 빠졌어요");
+        return windowNode(kind, arg, ctx, cols);
+      }
       if (peek()?.t === "op" && (peek() as Tok).v === "(") {
         const fn = Object.hasOwn(FNS, t.v.toLowerCase()) ? FNS[t.v.toLowerCase()] : undefined;
-        if (!fn) throw new Error(`쓸 수 없는 함수예요: ${t.v} (쓸 수 있는 것: ${Object.keys(FNS).join(", ")})`);
+        if (!fn) throw new Error(`쓸 수 없는 함수예요: ${t.v} (쓸 수 있는 것: ${[...Object.keys(FNS), ...Object.keys(WINDOW_FNS)].join(", ")})`);
         p++;
         const args: Node[] = [];
         if (!eat(")")) { do args.push(add()); while (eat(",")); if (!eat(")")) throw new Error(") 가 빠졌어요"); }
@@ -221,4 +238,36 @@ export function compile(expr: string, cols: Column[]): Node {
   const root = add();
   if (p < toks.length) throw new Error(`식 끝에 남은 것이 있어요: ${toks.slice(p).map((t) => String(t.v)).join(" ")}`);
   return (r) => { const v = root(r); return Number.isFinite(v) ? v : (null as unknown as number); };
+}
+
+/** Values computed once over the whole table, then looked up per row. */
+function windowNode(kind: string, arg: Node | null, ctx: Ctx | undefined, cols: Column[]): Node {
+  let map: Map<Row, number> | null = null;
+  const byCol = ctx?.by ? cols.find((c) => c.key === ctx.by) : undefined;
+  const build = () => {
+    map = new Map();
+    const groups = new Map<string, Row[]>();
+    for (const r of ctx?.rows ?? []) { const k = byCol ? String(r[byCol.key] ?? "") : ""; (groups.get(k) ?? groups.set(k, []).get(k)!).push(r); }
+    for (const g of groups.values()) {
+      const vals = g.map((r) => (arg ? arg(r) : 0));
+      const ok = vals.filter((v) => Number.isFinite(v));
+      const first = vals.find((v) => Number.isFinite(v)) ?? NaN;
+      const last = [...vals].reverse().find((v) => Number.isFinite(v)) ?? NaN;
+      const mean = ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : NaN;
+      let run = 0, prev = NaN;
+      g.forEach((r, i) => {
+        const v = vals[i];
+        let out = NaN;
+        if (kind === "first") out = first;
+        else if (kind === "last") out = last;
+        else if (kind === "groupmean") out = mean;
+        else if (kind === "rownum") out = i + 1;
+        else if (kind === "prev") out = prev;
+        else if (kind === "cumsum") { if (Number.isFinite(v)) run += v; out = run; }
+        if (Number.isFinite(v)) prev = v;
+        map!.set(r, out);
+      });
+    }
+  };
+  return (r) => { if (!map) build(); return map!.get(r) ?? NaN; };
 }

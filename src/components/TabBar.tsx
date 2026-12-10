@@ -1,10 +1,10 @@
 import { CaretDown, Plus, WarningCircle, X } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { openSheet } from "../lib/files";
-import { useStore } from "../lib/store";
+import { setState, useStore } from "../lib/store";
 import { closeTab, MAX_TABS, switchTab } from "../lib/tabs";
 
-type Pop = { kind: "close" | "sheets" | "list"; id: string; x: number; y: number } | null;
+type Pop = { kind: "close" | "sheets" | "list" | "add"; id: string; x: number; y: number } | null;
 
 /** Open files as tabs in the header. Popups are fixed so the scrolling strip does not clip them. */
 export function TabBar({ onOpen }: { onOpen: () => void }) {
@@ -29,7 +29,7 @@ export function TabBar({ onOpen }: { onOpen: () => void }) {
     strip.current?.querySelector<HTMLElement>("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active, tabs.length]);
 
-  const openPop = (kind: "close" | "sheets" | "list", id: string, el: HTMLElement) => {
+  const openPop = (kind: "close" | "sheets" | "list" | "add", id: string, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     setPop({ kind, id, x: Math.min(r.left, window.innerWidth - 272), y: r.bottom + 4 });
   };
@@ -63,7 +63,8 @@ export function TabBar({ onOpen }: { onOpen: () => void }) {
         })}
       </div>
       <button className={`flex shrink-0 items-center gap-1 px-2.5 text-pencil hover:text-ink disabled:opacity-40 ${tabs.length ? "" : "text-ink"}`}
-        onClick={onOpen} disabled={full} title={full ? `열린 파일이 ${MAX_TABS}개예요. 안 쓰는 탭을 닫아 주세요.` : "파일 열기 (Ctrl+O)"} aria-label="파일 열기">
+        onClick={(e) => (tabs.length >= 2 ? openPop("add", "", e.currentTarget) : onOpen())} disabled={full && tabs.length < 2}
+        title={full ? `열린 파일이 ${MAX_TABS}개예요. 안 쓰는 탭을 닫아 주세요.` : tabs.length >= 2 ? "파일 열기 · 탭 합치기" : "파일 열기 (Ctrl+O)"} aria-label={tabs.length >= 2 ? "파일 열기와 탭 합치기" : "파일 열기"} aria-haspopup={tabs.length >= 2 ? "menu" : undefined}>
         <Plus size={14} />{tabs.length === 0 && <span className="hidden sm:inline">파일 열기</span>}
       </button>
       {tabs.length > 1 && (
@@ -73,6 +74,17 @@ export function TabBar({ onOpen }: { onOpen: () => void }) {
         </button>
       )}
 
+      {pop?.kind === "add" && (
+        <div ref={popRef} className="fixed z-50 w-64 rounded-pop border border-rule bg-paper py-1 shadow-pop" style={{ left: Math.max(8, pop.x), top: pop.y }} role="menu" aria-label="새로 열기">
+          <button role="menuitem" className="flex w-full items-center justify-between px-3 py-1.5 text-left hover:bg-ground disabled:text-pencil" disabled={full}
+            onClick={() => { setPop(null); onOpen(); }}>파일 열기 <span className="text-xs text-pencil">Ctrl+O</span></button>
+          <button role="menuitem" className="block w-full px-3 py-1.5 text-left hover:bg-ground"
+            onClick={() => { setPop(null); setState({ panel: "merge" }); }}>
+            탭 합치기
+            <span className="block text-xs text-pencil [word-break:keep-all]">여러 파일을 한 표로 이어 붙여 한 그래프에 겹쳐 그려요</span>
+          </button>
+        </div>
+      )}
       {pop?.kind === "list" && (
         <div ref={popRef} className="fixed z-50 max-h-[60vh] w-72 overflow-y-auto rounded-pop border border-rule bg-paper py-1 shadow-pop" style={{ left: Math.max(8, pop.x - 200), top: pop.y }} role="menu" aria-label="열린 파일">
           {tabs.map((t) => (
@@ -85,7 +97,7 @@ export function TabBar({ onOpen }: { onOpen: () => void }) {
           <p className="border-t border-rule px-3 pt-1.5 pb-1 text-xs text-pencil">한 번에 {MAX_TABS}개까지 열 수 있어요. 더 많은 파일은 「같은 양식으로 한꺼번에 그리기」로 그려요.</p>
         </div>
       )}
-      {pop && pop.kind !== "list" && popTab && (
+      {pop && (pop.kind === "close" || pop.kind === "sheets") && popTab && (
         <div ref={popRef} className="fixed z-50 w-64 rounded-pop border border-rule bg-paper shadow-pop" style={{ left: Math.max(8, pop.x), top: pop.y }}
           role={pop.kind === "sheets" ? "menu" : "dialog"} aria-label={pop.kind === "sheets" ? "시트" : "탭 닫기"}>
           {pop.kind === "close" ? (

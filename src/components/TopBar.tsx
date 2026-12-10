@@ -1,4 +1,4 @@
-import { DownloadSimple, GearSix, Stack } from "@phosphor-icons/react";
+import { DownloadSimple, FileText, GearSix, Stack } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { checkStatus } from "../lib/ai";
 import { ACCEPT, openFiles } from "../lib/files";
@@ -86,6 +86,7 @@ export function TopBar() {
         <AiBadge />
         <div className="mx-1 hidden h-5 w-px bg-rule md:block" />
         {ds && <button className="btn btn-quiet" onClick={() => setState({ panel: "template" })} aria-label="양식"><Stack size={16} aria-hidden /><span className="hidden md:inline">양식</span></button>}
+        {ds && <button className="btn btn-quiet" onClick={() => setState({ panel: "report" })} title="여러 탭의 그래프를 한 문서로" aria-label="보고서"><FileText size={16} aria-hidden /><span className="hidden md:inline">보고서</span></button>}
         {ds && <button className="btn btn-quiet" onClick={() => setState({ panel: "export" })} title="내보내기 (Ctrl+E)" aria-label="내보내기"><DownloadSimple size={16} /><span className="hidden md:inline">내보내기</span></button>}
         <button className="btn btn-quiet px-1.5" onClick={() => setState({ panel: "diagnostics" })} aria-label="진단과 설정"><GearSix size={16} /></button>
       </div>

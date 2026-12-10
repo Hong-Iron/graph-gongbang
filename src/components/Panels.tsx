@@ -10,7 +10,11 @@ import { baseName, download, svgString, svgToPng, toPptx } from "../lib/export";
 import { commit, defaultSpec, emptyDoc, goTo, setState, toast, useStore, type Settings } from "../lib/store";
 import { matchTemplate, opsFromTemplate, removeTemplate, saveTemplate, specFromTemplate } from "../lib/templates";
 import type { Dataset, Doc } from "../lib/types";
+import { CandidatesPanel } from "./CandidatesPanel";
 import { Chart } from "./Chart";
+import { MergePanel } from "./MergePanel";
+import { PaperExport } from "./PaperExport";
+import { ReportPanel } from "./ReportPanel";
 import { Spinner } from "./Spinner";
 
 export function Panels() {
@@ -18,11 +22,11 @@ export function Panels() {
   if (!panel) return null;
   const close = () => setState({ panel: null });
   const body = panel === "export" ? <ExportPanel /> : panel === "template" ? <TemplatePanel /> : panel === "diagnostics" ? <DiagnosticsPanel />
-    : panel === "batch" ? <BatchPanel /> : panel === "compare" ? <ComparePanel /> : null;
-  const title = { export: "내보내기", template: "양식", diagnostics: "진단과 설정", batch: "여러 파일 열기", compare: "나란히 비교", palette: "", help: "" }[panel];
+    : panel === "batch" ? <BatchPanel /> : panel === "compare" ? <ComparePanel /> : panel === "merge" ? <MergePanel /> : panel === "candidates" ? <CandidatesPanel /> : panel === "report" ? <ReportPanel /> : null;
+  const title = { export: "내보내기", template: "양식", diagnostics: "진단과 설정", batch: "여러 파일 열기", compare: "나란히 비교", merge: "탭 합치기", candidates: "볼 만한 그래프 찾기", report: "보고서 묶기", palette: "", help: "" }[panel];
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center bg-ink/25 pt-[8vh]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`flex max-h-[84vh] flex-col rounded-pop bg-paper shadow-pop ${panel === "compare" ? "w-[min(1200px,94vw)]" : "w-[min(760px,94vw)]"}`}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`flex max-h-[84vh] flex-col rounded-pop bg-paper shadow-pop ${panel === "compare" || panel === "report" ? "w-[min(1200px,94vw)]" : panel === "candidates" || panel === "merge" || panel === "export" ? "w-[min(980px,94vw)]" : "w-[min(760px,94vw)]"}`}>
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-rule px-4">
           <h2 className="text-base font-[650]">{title}</h2>
           <button className="btn btn-quiet px-1.5" onClick={close} aria-label="닫기"><X size={16} /></button>
@@ -40,6 +44,22 @@ const SIZES = [
 ] as const;
 
 function ExportPanel() {
+  const [mode, setMode] = useState<"plain" | "paper">(() => (localStorage.getItem("gg-export-mode") === "paper" ? "paper" : "plain"));
+  const pick = (m: "plain" | "paper") => { setMode(m); localStorage.setItem("gg-export-mode", m); };
+  return (
+    <div>
+      <div className="mb-4 flex gap-0 border-b border-rule" role="tablist" aria-label="내보내기 갈래">
+        {([["plain", "일반"], ["paper", "논문용"]] as const).map(([m, l]) => (
+          <button key={m} role="tab" aria-selected={mode === m} onClick={() => pick(m)}
+            className={`-mb-px border-b-2 px-3 py-1.5 ${mode === m ? "border-ink font-[650]" : "border-transparent text-pencil hover:text-ink"}`}>{l}</button>
+        ))}
+      </div>
+      {mode === "paper" ? <PaperExport /> : <PlainExport />}
+    </div>
+  );
+}
+
+function PlainExport() {
   const ds = useStore((s) => s.ds)!;
   const doc = useStore((s) => (s.current ? s.nodes[s.current]?.doc : null)) as Doc;
   const [size, setSize] = useState<(typeof SIZES)[number]["id"]>("report");

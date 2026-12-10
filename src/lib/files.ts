@@ -1,9 +1,11 @@
 import { buildDataset, readWorkbook, ReadError } from "./parse";
 import { maybePickXY } from "./pipeline";
-import { commit, currentDoc, getState, setState, toast } from "./store";
+import { commit, currentDoc, defaultSpec, getState, setState, toast } from "./store";
 import { bufferOf, findTab, keepBuffer, MAX_TABS, offerReread, openTab, reattach, replaceTable, switchTab, takePending } from "./tabs";
 import { matchTemplate, opsFromTemplate, specFromTemplate } from "./templates";
-import type { Dataset } from "./types";
+import { mergedCsv, shortName, type ColMap, type Source } from "./merge";
+import { viewOf } from "./ops";
+import type { ChartSpec, Column, Dataset } from "./types";
 
 export const ACCEPT = ".xlsx,.xls,.xlsm,.csv,.tsv,.txt";
 
@@ -193,4 +195,41 @@ export function openPasted(text: string) {
   let name = "붙여 넣은 표.csv";
   for (let n = 2; findTab(name); n++) name = `붙여 넣은 표 ${n}.csv`;
   openBuffer(enc.buffer.slice(0) as ArrayBuffer, name);
+}
+
+/** 탭 합치기: the combined table opens as a new tab, colored by 「파일」, drawn like the first tab's graph. */
+export async function openMerged(sources: Source[], keep: Column[], maps: Record<string, ColMap>) {
+  if (getState().tabs.length >= MAX_TABS) { toast(`열린 파일이 ${MAX_TABS}개라 새 탭을 만들 수 없어요. 안 쓰는 탭을 닫아 주세요.`, "error"); return false; }
+  const first = sources[0];
+  const base = `합친 표 · ${shortName(first.name)} 외 ${sources.length - 1}개`;
+  let name = `${base}.csv`;
+  for (let n = 2; findTab(name); n++) name = `${base} (${n}).csv`;
+  setState({ loading: `${sources.length}개 탭 합치는 중` });
+  try {
+    const fc = first.doc.spec.color;
+    const group = fc ? keep.find((c) => c.key === fc && c.type === "text") ?? null : null;
+    const { csv, pairCol } = mergedCsv(sources, keep, maps, group);
+    const buf = new TextEncoder().encode(csv).buffer as ArrayBuffer;
+    const ds = await datasetFromBuffer(buf, name);
+    ds.sheetName = `(${sources.map((s) => shortName(s.name)).join(", ")})`;
+    ds.sheetNames = [ds.sheetName];
+    const fileKey = (pairCol ? ds.columns.find((c) => c.name === pairCol)?.key : null) ?? ds.columns[0]?.key ?? null;
+    const byName = (k: string | null) => {
+      const c = k ? first.ds.columns.find((x) => x.key === k) ?? viewOf(first.ds, first.doc).columns.find((x) => x.key === k) : undefined;
+      return c ? ds.columns.find((x) => x.name === c.name)?.key ?? null : null;
+    };
+    const fs = first.doc.spec;
+    const ys = fs.y.map(byName).filter((k): k is string => !!k);
+    const spec = { ...defaultSpec(ds), mark: fs.mark, agg: fs.agg, legend: fs.legend, logY: fs.logY, color: fileKey, title: fs.title ? `파일별 ${fs.title}` : "파일별 비교", subtitle: fs.subtitle, xTitle: fs.xTitle, yTitle: fs.yTitle } as ChartSpec;
+    const x = byName(fs.x);
+    if (x) spec.x = x;
+    if (ys.length) spec.y = ys.slice(0, 1);
+    openTab(name, buf.byteLength, ds, buf, spec);
+    setState({ view: "chart" });
+    toast(`${sources.length}개 탭을 합쳐 새 탭을 만들었어요. 원래 탭은 그대로예요.`);
+    return true;
+  } catch (e) {
+    toast(e instanceof ReadError ? e.message : "합치지 못했어요. 다시 시도해 주세요.", "error");
+    return false;
+  } finally { setState({ loading: null }); }
 }

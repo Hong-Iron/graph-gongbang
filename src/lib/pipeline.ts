@@ -3,7 +3,8 @@ import { viewOf } from "./ops";
 import { buildChartData } from "./chartdata";
 import { computeFacts } from "./facts";
 import { svgToDataUrl } from "./export";
-import { aiDescribe, aiPickXY, aiPlan, aiPolish, aiReview, applyPlan, codeLint, selectionFragment } from "./stages";
+import { aiCandidates, aiCaption, aiDerive, aiDescribe, aiPickXY, aiPlan, aiPolish, aiReportSummary, aiReview, applyPlan, codeLint, selectionFragment, type Candidate, type DeriveAnswer } from "./stages";
+import type { Fact } from "./facts";
 import { amend, commit, currentDoc, defaultSpec, getState, setState, toast, uid } from "./store";
 import type { ChartSpec, Doc } from "./types";
 
@@ -181,3 +182,48 @@ export async function describeNow() {
 }
 
 const shortLabel = (s: string) => (s.length > 18 ? s.slice(0, 17) + "…" : s);
+
+/** One AI call that only fills a box (새 값, 후보, 그림 설명, 보고서 요약): progress bar, 취소, dropped when the user moves to another file. */
+async function single<T>(label: string, run: () => Promise<T>): Promise<T | null> {
+  const ep = epoch;
+  if (!aiOn()) return null;
+  const tab = getState().active;
+  setState({ job: { steps: [label], step: 0, started: Date.now() } });
+  try {
+    const v = await run();
+    if (ep !== epoch || getState().active !== tab) return null;
+    endJob(ep);
+    return v;
+  } catch (e) {
+    if (e instanceof AiError && e.kind === "cancelled") return null;
+    endJob(ep, message(e));
+    return null;
+  }
+}
+
+export const aiReady = aiOn;
+
+export async function deriveFromText(text: string): Promise<DeriveAnswer | null> {
+  const s = getState(), doc = currentDoc();
+  if (!s.ds || !doc) return null;
+  const view = viewOf(s.ds, doc);
+  return single("새 값", async () => (await aiDerive(base(), text, view)).value);
+}
+
+export async function candidatesFromAi(): Promise<Candidate[] | null> {
+  const s = getState(), doc = currentDoc();
+  if (!s.ds || !doc) return null;
+  const view = viewOf(s.ds, doc);
+  return single("후보 찾기", async () => (await aiCandidates(base(), view, doc.spec)).value.candidates);
+}
+
+export async function captionFromAi(lang: "ko" | "en"): Promise<string | null> {
+  const s = getState(), doc = currentDoc();
+  if (!s.ds || !doc) return null;
+  const facts = computeFacts(buildChartData(s.ds, doc));
+  return single("그림 설명", async () => (await aiCaption(base(), doc.spec, viewOf(s.ds!, doc), facts, lang)).value.caption);
+}
+
+export async function reportSummaryFromAi(items: { title: string; spec: string }[], facts: Fact[]): Promise<string | null> {
+  return single("보고서 요약", async () => (await aiReportSummary(base(), items, facts)).value.sentences.join(" "));
+}

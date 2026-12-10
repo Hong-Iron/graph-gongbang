@@ -231,3 +231,15 @@ async function migrate(): Promise<Meta | undefined> {
   await idbDel("workspace").catch(() => {});
   return meta;
 }
+
+/** The table and current graph of any tab, without switching to it (탭 합치기, 보고서). */
+export async function peekTab(id: string): Promise<{ ds: Dataset; doc: import("./types").Doc; name: string } | null> {
+  const s = getState();
+  const t = tabOf(id);
+  if (!t) return null;
+  const sess: Session = id === s.active ? snapshot(s) : await load(id);
+  if (id !== s.active && !cache.has(id)) cache.set(id, sess);
+  const doc = sess.current ? sess.nodes[sess.current]?.doc : undefined;
+  if (!sess.ds || !doc) return null;
+  return { ds: sess.ds, doc, name: t.name };
+}

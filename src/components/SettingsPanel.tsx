@@ -2,6 +2,7 @@ import { ArrowCounterClockwise, X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { AGG_KO, compile, describeOp, viewWithError, type Cmp, type Op } from "../lib/ops";
 import { commit, getState, toast, uid, useStore } from "../lib/store";
+import { DeriveBox } from "./DeriveBox";
 import type { Agg, ChartSpec, Column, Doc, Mark } from "../lib/types";
 
 export function SettingsPanel() {
@@ -38,6 +39,7 @@ export function SettingsPanel() {
             </span>
           ))}
         </div>
+        <DeriveBox view={view} />
         <Row label="x" mark="x">
           <div className={slotCls("x")} onDragOver={dragOver("x")} onDragLeave={() => setDrop(null)} onDrop={onDrop("x")}>
             <Select value={spec.x ?? ""} onChange={(v) => { const c = cols.find((q) => q.key === v); set(`x를 ${c?.name ?? "없음"}(으)로`, { x: v || null, y: spec.y.filter((k) => k !== v), xTitle: c ? titleOf(c) : "" }); }}
@@ -260,7 +262,7 @@ function OpsGroup({ cols, rawCols, doc, error, rows }: { cols: Column[]; rawCols
             <input className="ctl min-w-0" value={v("unit")} onChange={(e) => put("unit")(e.target.value)} placeholder="단위" aria-label="단위" />
           </div>
           <input className="ctl num w-full" value={v("expr")} onChange={(e) => put("expr")(e.target.value)} placeholder="예: [전압] * 1000" aria-label="계산식" />
-          <p className="text-xs text-pencil">열은 [열 이름]으로 써요. + − × ÷ ^ 괄호, abs sqrt log ln exp round min max를 쓸 수 있어요.</p>
+          <p className="text-xs text-pencil">열은 [열 이름]으로 써요. + − × ÷ ^ 괄호, abs sqrt log ln exp round min max, 다른 행을 보는 first(처음 값) prev(이전 값) cumsum(누적 합) groupmean(평균) rownum()을 쓸 수 있어요.</p>
         </>}
         {kind === "pivot" && <>
           <Select value={v("index")} onChange={put("index")} options={colOpts(cols)} label="행으로 둘 열 (x)" />

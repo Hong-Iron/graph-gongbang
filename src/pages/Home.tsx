@@ -1,4 +1,4 @@
-import { ChartLineUp, FileArrowUp, SlidersHorizontal, Table } from "@phosphor-icons/react";
+import { ChartLineUp, FileArrowUp, SlidersHorizontal, Sparkle, Table } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { ChartStage } from "../components/ChartStage";
 import { FlowPanel } from "../components/FlowPanel";
@@ -78,7 +78,8 @@ export default function Home() {
             <div className="flex h-9 shrink-0 items-end gap-0 border-b border-rule px-3" role="tablist" aria-label="보기">
               <Tab on={view === "sheet"} onClick={() => setState({ view: "sheet" })} icon={<Table size={15} />} label="시트" k="1" />
               <Tab on={view === "chart"} onClick={() => setState({ view: "chart" })} icon={<ChartLineUp size={15} />} label="그래프" k="2" />
-              <button className="btn btn-quiet mb-0.5 ml-auto md:hidden" onClick={() => setPhonePanel(true)} aria-expanded={phonePanel}><SlidersHorizontal size={15} aria-hidden />설정</button>
+              <button className="btn btn-quiet mb-0.5 ml-auto" onClick={() => setState({ view: "chart", panel: "candidates" })} title="표를 보고 그래프 후보 4개를 골라요"><Sparkle size={15} aria-hidden />볼 만한 그래프 찾기</button>
+              <button className="btn btn-quiet mb-0.5 md:hidden" onClick={() => setPhonePanel(true)} aria-expanded={phonePanel}><SlidersHorizontal size={15} aria-hidden />설정</button>
             </div>
             <div className="min-h-0 flex-1">{view === "sheet" || !hasNode ? <SheetView /> : <ChartStage />}</div>
             <PromptBar />
