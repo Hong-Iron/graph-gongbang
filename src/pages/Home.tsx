@@ -21,6 +21,7 @@ export default function Home() {
   const view = useStore((s) => s.view);
   const toast = useStore((s) => s.toast);
   const loading = useStore((s) => s.loading);
+  const hasNode = useStore((s) => !!(s.current && s.nodes[s.current]));
   const missing = useStore((s) => (s.active ? s.tabs.find((t) => t.id === s.active)?.missing : false));
   const [dragging, setDragging] = useState(false);
   const [phonePanel, setPhonePanel] = useState(false);
@@ -79,7 +80,7 @@ export default function Home() {
               <Tab on={view === "chart"} onClick={() => setState({ view: "chart" })} icon={<ChartLineUp size={15} />} label="그래프" k="2" />
               <button className="btn btn-quiet mb-0.5 ml-auto md:hidden" onClick={() => setPhonePanel(true)} aria-expanded={phonePanel}><SlidersHorizontal size={15} aria-hidden />설정</button>
             </div>
-            <div className="min-h-0 flex-1">{view === "sheet" ? <SheetView /> : <ChartStage />}</div>
+            <div className="min-h-0 flex-1">{view === "sheet" || !hasNode ? <SheetView /> : <ChartStage />}</div>
             <PromptBar />
           </main>
           <aside className="hidden w-72 shrink-0 border-l border-rule bg-paper md:block"><SettingsPanel /></aside>
