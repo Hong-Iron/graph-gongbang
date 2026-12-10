@@ -103,6 +103,7 @@ export interface CallOpts<T> {
   thinking?: Thinking;
   onProgress?: (msg: string) => void;
   accept?: (v: T) => string | null;    // extra semantic check
+  style?: (v: T) => string | null;     // asked to fix once, then accepted anyway (말투 같은 것)
 }
 
 export interface CallResult<T> { value: T; shrunk: number; tps?: number }
@@ -176,7 +177,7 @@ export function callJson<T>(o: CallOpts<T>): Promise<CallResult<T>> {
         if (!fix) { fix = { prev: content.slice(0, 1500), note: "방금 답이 올바른 JSON이 아니었어요. 스키마에 맞는 JSON만 다시 보내세요." }; continue; }
         throw new AiError("invalid", "AI 답을 읽지 못했어요.");
       }
-      const err = validate(value, o.schema) ?? o.accept?.(value) ?? null;
+      const err: string | null = validate(value, o.schema) ?? o.accept?.(value) ?? (fix ? null : o.style?.(value) ?? null);
       if (err && import.meta.env.DEV) console.warn(`[ai:${o.stage}]`, err, content.slice(0, 400));
       if (err) {
         if (!fix) { fix = { prev: content.slice(0, 1500), note: `방금 답에 문제가 있어요: ${err}\n이 부분만 고친 JSON 전체를 다시 보내세요.` }; continue; }

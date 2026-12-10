@@ -21,6 +21,24 @@ interface Props {
   onHoverRow?: (row: number | null) => void;
   onEditText?: (field: "title" | "subtitle" | "xTitle" | "yTitle", rect: DOMRect) => void;
   mini?: boolean;
+  /** 논문용: mono = 흑백 인쇄(선 모양·점 모양으로 구분), bare = 제목·출처 줄 없이 (그림 설명이 대신함) */
+  paper?: { mono: boolean; bare: boolean };
+}
+
+const DASHES = ["", "6 3", "2 2.5", "9 3 2 3", "4 2 1 2", "1.5 3"];
+const GRAYS = ["#1E2328", "#7A8087", "#B4B8BC", "#4A5056", "#D6D8DA", "#9A9FA4"];
+type Shape = "circle" | "triangle" | "square" | "diamond" | "down" | "cross";
+const SHAPES: Shape[] = ["circle", "triangle", "square", "diamond", "down", "cross"];
+export function markerPath(shape: Shape, x: number, y: number, r: number): string {
+  const k = r * 1.15;
+  switch (shape) {
+    case "circle": return `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0Z`;
+    case "triangle": return `M${x},${y - k}L${x + k},${y + k * 0.8}L${x - k},${y + k * 0.8}Z`;
+    case "down": return `M${x},${y + k}L${x + k},${y - k * 0.8}L${x - k},${y - k * 0.8}Z`;
+    case "square": return `M${x - r},${y - r}h${2 * r}v${2 * r}h${-2 * r}Z`;
+    case "diamond": return `M${x},${y - k}L${x + k},${y}L${x},${y + k}L${x - k},${y}Z`;
+    case "cross": return `M${x - r},${y - r}L${x + r},${y + r}M${x + r},${y - r}L${x - r},${y + r}`;
+  }
 }
 
 interface Proj { sx: number; sy: number; row: number; series: string; p: Pt }
@@ -31,7 +49,7 @@ type Drag =
   | { kind: "memo"; id: string; startX: number; startY: number; ox: number; oy: number; moved: boolean }
   | { kind: "pan"; startX: number; startY: number; view: Required<View> };
 
-export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, width, height, interactive = false, view, onView, onHoverRow, onEditText, mini }, ref) {
+export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, width, height, interactive = false, view, onView, onHoverRow, onEditText, mini, paper }, ref) {
   const sel = useStore((s) => s.sel);
   const cd = useMemo(() => buildChartData(ds, doc), [ds, doc]);
   const { spec } = doc;
@@ -42,12 +60,15 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const spaceRef = useRef(false);
 
-  const visible = cd.series.filter((s) => !spec.hidden.includes(s.key));
+  const mono = !!paper?.mono, bare = !!paper?.bare;
+  const visible = cd.series.filter((s) => !spec.hidden.includes(s.key)).map((s, i) => (mono ? { ...s, color: spec.mark === "bar" ? GRAYS[i % GRAYS.length] : INK } : s));
+  const seriesIx = (key: string) => visible.findIndex((v) => v.key === key);
+  const showTitle = !bare && !!spec.title, showSub = !bare && !!spec.subtitle;
   const direct = !mini && spec.legend === "direct" && visible.length > 1 && visible.length <= 4 && spec.mark !== "bar" && cd.xType !== "band";
   const topLegend = !mini && visible.length > 1 && !direct && spec.legend !== "none";
   const M = mini
     ? { top: 6, right: 6, bottom: 6, left: 6 }
-    : { top: 20 + (spec.title ? 26 : 0) + (spec.subtitle ? 20 : 0) + (topLegend ? 26 : 0) + 12, right: direct ? 120 : 28, bottom: 74, left: 68 };
+    : { top: (bare ? 8 : 20) + (showTitle ? 26 : 0) + (showSub ? 20 : 0) + (topLegend ? 26 : 0) + 12, right: direct ? 120 : 28, bottom: bare ? 52 : 74, left: 68 };
   const iw = Math.max(40, width - M.left - M.right), ih = Math.max(40, height - M.top - M.bottom);
 
   // ---------- scales ----------
@@ -267,16 +288,23 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
       <rect width={width} height={height} fill="#FFFFFF" />
       {!mini && (
         <g transform="translate(20,0)">
-          {spec.title && <text x={0} y={34} fontSize={20} fontWeight={650} fill={INK} style={{ cursor: interactive ? "text" : undefined }} onDoubleClick={(e) => onEditText?.("title", (e.target as SVGTextElement).getBoundingClientRect())}>{spec.title}</text>}
-          {spec.subtitle && <text x={0} y={spec.title ? 58 : 34} fontSize={13} fill={PENCIL} onDoubleClick={(e) => onEditText?.("subtitle", (e.target as SVGTextElement).getBoundingClientRect())}>{spec.subtitle}</text>}
+          {showTitle && <text x={0} y={34} fontSize={20} fontWeight={650} fill={INK} style={{ cursor: interactive ? "text" : undefined }} onDoubleClick={(e) => onEditText?.("title", (e.target as SVGTextElement).getBoundingClientRect())}>{spec.title}</text>}
+          {showSub && <text x={0} y={showTitle ? 58 : 34} fontSize={13} fill={PENCIL} onDoubleClick={(e) => onEditText?.("subtitle", (e.target as SVGTextElement).getBoundingClientRect())}>{spec.subtitle}</text>}
           {topLegend && (
             <g transform={`translate(0,${M.top - 26})`}>
               {visible.reduce<{ x: number; el: React.ReactNode[] }>((acc, s) => {
-                const w = 22 + s.name.length * 12;
+                const sw = mono && spec.mark !== "bar" ? 26 : 12;
+                const w = sw + 10 + s.name.length * 12;
+                const ix = seriesIx(s.key);
                 acc.el.push(
                   <g key={s.key} transform={`translate(${acc.x},0)`} data-series={s.key} style={{ cursor: interactive ? "pointer" : undefined }}>
-                    <rect width={12} height={12} y={-10} rx={2} fill={s.color} />
-                    <text x={18} y={0} fontSize={12} fill={INK}>{s.name}</text>
+                    {mono && spec.mark !== "bar" ? (
+                      <>
+                        {spec.mark === "line" && <line x1={0} x2={sw} y1={-4} y2={-4} stroke={INK} strokeWidth={1.5} strokeDasharray={DASHES[ix % DASHES.length]} />}
+                        <path d={markerPath(SHAPES[ix % SHAPES.length], sw / 2, -4, 3.5)} fill={SHAPES[ix % SHAPES.length] === "cross" ? "none" : INK} stroke={INK} strokeWidth={SHAPES[ix % SHAPES.length] === "cross" ? 1.5 : 0} />
+                      </>
+                    ) : <rect width={12} height={12} y={-10} rx={2} fill={s.color} stroke={mono ? INK : "none"} strokeWidth={mono ? 0.75 : 0} />}
+                    <text x={sw + 6} y={0} fontSize={12} fill={INK}>{s.name}</text>
                   </g>,
                 );
                 acc.x += w;
@@ -326,7 +354,7 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
           {spec.mark === "line" && cd.xType !== "band" && visible.map((s) => {
             const pts = proj.filter((p) => p.series === s.key);
             const d = d3line<Proj>().x((p) => p.sx).y((p) => p.sy)(pts) ?? "";
-            return <path key={s.key} d={d} fill="none" stroke={s.color} strokeWidth={mini ? 1.5 : 2} opacity={hl ? 0.35 : 1} data-series={s.key} style={{ cursor: interactive ? "pointer" : undefined }} />;
+            return <path key={s.key} d={d} fill="none" stroke={s.color} strokeWidth={mini ? 1.5 : mono ? 1.5 : 2} strokeDasharray={mono ? DASHES[seriesIx(s.key) % DASHES.length] : undefined} opacity={hl ? 0.35 : 1} data-series={s.key} style={{ cursor: interactive ? "pointer" : undefined }} />;
           })}
           {spec.mark === "bar" && xs.band && proj.map((p) => {
             const s = visible.find((v) => v.key === p.series)!;
@@ -334,7 +362,7 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
             const isSel = selSet.has(`${p.row}|${p.series}`);
             return (
               <rect key={`${p.row}|${p.series}|${p.p.x}`} data-pt={`${p.row}|${p.series}`} x={p.sx - barW / 2 + 1} width={Math.max(1, barW - 2)} y={Math.min(p.sy, y0)} height={Math.abs(y0 - p.sy)}
-                fill={s.color} opacity={hl && !p.p.rows.some((r) => hl.has(r)) ? 0.25 : 1} stroke={isSel ? ACTION : "none"} strokeWidth={isSel ? 2.5 : 0} />
+                fill={s.color} opacity={hl && !p.p.rows.some((r) => hl.has(r)) ? 0.25 : 1} stroke={isSel ? ACTION : mono ? INK : "none"} strokeWidth={isSel ? 2.5 : mono ? 0.75 : 0} />
             );
           })}
           {spec.mark !== "bar" && (many ? (
@@ -346,6 +374,10 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
               const s = visible.find((v) => v.key === p.series)!;
               const isSel = selSet.has(`${p.row}|${p.series}`);
               const dim = hl && !p.p.rows.some((r) => hl.has(r));
+              if (mono) {
+                const shape = SHAPES[seriesIx(s.key) % SHAPES.length];
+                return <path key={`${p.row}|${p.series}`} d={markerPath(shape, p.sx, p.sy, spec.mark === "line" ? 2.6 : 3.2)} fill={shape === "cross" ? "none" : INK} stroke={INK} strokeWidth={shape === "cross" ? 1.4 : 0} />;
+              }
               return (
                 <circle key={`${p.row}|${p.series}`} data-pt={`${p.row}|${p.series}`} cx={p.sx} cy={p.sy} r={mini ? 1.6 : isSel ? 5 : spec.mark === "line" ? 3 : 4}
                   fill={s.color} fillOpacity={dim ? 0.2 : 0.9} stroke={isSel ? ACTION : "#fff"} strokeWidth={isSel ? 2.5 : 1} />
@@ -456,7 +488,7 @@ export const Chart = forwardRef<SVGSVGElement, Props>(function Chart({ ds, doc, 
           </g>
         )}
       </g>
-      {!mini && <text x={20} y={height - 12} fontSize={12} fill={PENCIL}>{sourceLine}</text>}
+      {!mini && !bare && <text x={20} y={height - 12} fontSize={12} fill={PENCIL}>{sourceLine}</text>}
     </svg>
   );
 });

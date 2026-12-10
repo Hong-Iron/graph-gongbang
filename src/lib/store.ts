@@ -43,7 +43,7 @@ export interface State {
   panel: Panel;
   batch: File[] | null;
 }
-export type Panel = null | "export" | "template" | "diagnostics" | "palette" | "help" | "batch" | "compare";
+export type Panel = null | "export" | "template" | "diagnostics" | "palette" | "help" | "batch" | "compare" | "merge" | "candidates" | "report";
 export interface Job { steps: string[]; step: number; note?: string; error?: string; started?: number }
 
 const emptySel: Selection = { points: [], annotation: null, series: null, memo: null };
