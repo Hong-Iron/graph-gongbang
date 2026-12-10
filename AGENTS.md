@@ -24,3 +24,4 @@
 
 - 디자인 「형광펜과 교정지」(`DESIGN.md`). 보라 그라데이션·카드 남용·이모지 금지.
 - 기준 사양: 그래픽카드 12GB, RAM 32GB, `mmproj-F16`, `--n-cpu-moe 28`에서 시작.
+- GitHub: Hong-Iron/graph-gongbang (비공개), 릴리스 v1.0.0에 Windows 꾸러미 첨부.
